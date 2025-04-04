@@ -141,7 +141,7 @@ def train_and_plot_roc(df, threshold=None):
     data, used_threshold = prepare_classification_data(df, threshold)
     if data.empty:
         st.error("No suitable data for training.")
-        return None, None, None, used_threshold
+        return None, None, None, used_threshold, None
     
     # Create label encoders for categorical features
     le_state = LabelEncoder()
@@ -163,7 +163,7 @@ def train_and_plot_roc(df, threshold=None):
     # Check if we have both classes
     if len(np.unique(y)) < 2:
         st.warning(f"Warning: Only one class present in labels (all {'high' if y.iloc[0] == 1 else 'low'} yield).")
-        return None, None, None, used_threshold
+        return None, None, None, used_threshold, None
 
     # Split data
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=42)
