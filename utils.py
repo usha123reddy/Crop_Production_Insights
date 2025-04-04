@@ -2,12 +2,19 @@ import pandas as pd
 import numpy as np
 import streamlit as st
 from sklearn.ensemble import RandomForestRegressor, RandomForestClassifier
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import train_test_split, learning_curve
 from sklearn.preprocessing import StandardScaler, OneHotEncoder
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
-from sklearn.metrics import accuracy_score, roc_curve, auc, r2_score, mean_squared_error
+from sklearn.metrics import (
+    accuracy_score, roc_curve, auc, r2_score, mean_squared_error,
+    precision_score, recall_score, f1_score, confusion_matrix,
+    classification_report, precision_recall_curve, roc_auc_score,
+    mean_absolute_error, average_precision_score
+)
 import matplotlib.pyplot as plt
+from matplotlib.collections import LineCollection
+import seaborn as sns
 from sklearn.impute import SimpleImputer
 
 @st.cache_data
@@ -242,7 +249,7 @@ def train_random_forest_model(X, y, categorical_features, prediction_type='regre
 
 def generate_roc_curve_plot(metrics):
     """
-    Generate a ROC curve plot for classification results.
+    Generate a ROC curve plot for classification results with enhanced visualization.
     
     Parameters:
     metrics (dict): Dictionary containing ROC curve data
@@ -250,19 +257,221 @@ def generate_roc_curve_plot(metrics):
     Returns:
     matplotlib.figure.Figure: ROC curve plot
     """
-    fpr, tpr, _ = metrics['roc_curve']
+    fpr, tpr, thresholds = metrics['roc_curve']
     roc_auc = metrics['auc']
     
+    # Find optimal threshold (point closest to top-left corner)
+    optimal_idx = np.argmax(tpr - fpr)
+    optimal_threshold = thresholds[optimal_idx]
+    
+    # Create figure and axis
     fig, ax = plt.subplots(figsize=(10, 6))
-    ax.plot(fpr, tpr, color='darkorange', lw=2, label=f'ROC curve (area = {roc_auc:.2f})')
-    ax.plot([0, 1], [0, 1], color='navy', lw=2, linestyle='--')
+    
+    # Plot ROC curve with gradient color based on threshold
+    points = np.array([fpr, tpr]).T.reshape(-1, 1, 2)
+    segments = np.concatenate([points[:-1], points[1:]], axis=1)
+    
+    # Create a gradient color based on thresholds
+    norm = plt.Normalize(thresholds.min(), thresholds.max())
+    lc = plt.LineCollection(segments, cmap='viridis', norm=norm)
+    lc.set_array(thresholds)
+    lc.set_linewidth(3)
+    line = ax.add_collection(lc)
+    
+    # Add colorbar to show threshold values
+    cbar = fig.colorbar(line, ax=ax)
+    cbar.set_label('Threshold')
+    
+    # Plot random guess line
+    ax.plot([0, 1], [0, 1], color='navy', lw=2, linestyle='--', label='Random Guess')
+    
+    # Highlight optimal threshold point
+    ax.plot(fpr[optimal_idx], tpr[optimal_idx], 'ro', markersize=8, 
+            label=f'Optimal threshold: {optimal_threshold:.2f}')
+    
+    # Add shaded area under the curve
+    ax.fill_between(fpr, tpr, alpha=0.1, color='blue')
+    
+    # Customize plot
     ax.set_xlim([0.0, 1.0])
     ax.set_ylim([0.0, 1.05])
-    ax.set_xlabel('False Positive Rate')
-    ax.set_ylabel('True Positive Rate')
-    ax.set_title('Receiver Operating Characteristic (ROC) Curve')
-    ax.legend(loc="lower right")
+    ax.set_xlabel('False Positive Rate (1 - Specificity)', fontsize=12)
+    ax.set_ylabel('True Positive Rate (Sensitivity)', fontsize=12)
+    ax.set_title(f'ROC Curve (AUC = {roc_auc:.3f})', fontsize=14, fontweight='bold')
+    ax.legend(loc="lower right", fontsize=10)
+    ax.grid(True, alpha=0.3)
     
+    # Add explanation annotations
+    ax.annotate('Better', xy=(0.2, 0.8), xytext=(0.4, 0.6),
+                arrowprops=dict(facecolor='green', shrink=0.05, width=2, headwidth=10),
+                fontsize=12, color='green', fontweight='bold')
+    
+    ax.annotate('Perfect\nClassifier', xy=(0, 1), xytext=(0.15, 0.85),
+                arrowprops=dict(facecolor='green', shrink=0.05, width=2, headwidth=10),
+                fontsize=10, color='green', fontweight='bold')
+    
+    # Add interpretation text box
+    interp_text = (
+        "ROC Curve Interpretation:\n"
+        "• AUC = 1.0: Perfect classifier\n"
+        "• AUC > 0.9: Excellent\n"
+        "• AUC 0.8-0.9: Good\n"
+        "• AUC 0.7-0.8: Fair\n"
+        "• AUC 0.6-0.7: Poor\n"
+        "• AUC < 0.6: Failed"
+    )
+    props = dict(boxstyle='round', facecolor='wheat', alpha=0.3)
+    ax.text(0.6, 0.05, interp_text, transform=ax.transAxes, fontsize=9,
+            verticalalignment='bottom', bbox=props)
+    
+    return fig, optimal_threshold
+
+def generate_confusion_matrix_plot(y_true, y_pred, class_names=None):
+    """
+    Generate a visually appealing confusion matrix plot with detailed annotations.
+    
+    Parameters:
+    y_true (array-like): True labels
+    y_pred (array-like): Predicted labels
+    class_names (list): Names of the classes (default: ['Low Yield', 'High Yield'])
+    
+    Returns:
+    matplotlib.figure.Figure: Confusion matrix plot
+    """
+    from sklearn.metrics import confusion_matrix
+    import seaborn as sns
+    
+    if class_names is None:
+        class_names = ['Low Yield', 'High Yield']
+    
+    # Compute confusion matrix
+    cm = confusion_matrix(y_true, y_pred)
+    
+    # Calculate additional metrics
+    tn, fp, fn, tp = cm.ravel()
+    total = np.sum(cm)
+    accuracy = (tp + tn) / total
+    sensitivity = tp / (tp + fn) if (tp + fn) > 0 else 0  # True Positive Rate / Recall
+    specificity = tn / (tn + fp) if (tn + fp) > 0 else 0  # True Negative Rate
+    precision = tp / (tp + fp) if (tp + fp) > 0 else 0    # Positive Predictive Value
+    f1 = 2 * (precision * sensitivity) / (precision + sensitivity) if (precision + sensitivity) > 0 else 0
+    
+    # Create figure and axes with appropriate size
+    fig, ax = plt.subplots(figsize=(10, 8))
+    
+    # Plot confusion matrix with improved color scheme
+    sns.heatmap(cm, annot=True, fmt='d', cmap='Blues', cbar=False, ax=ax)
+    
+    # Set labels and title
+    ax.set_xlabel('Predicted Label', fontsize=12)
+    ax.set_ylabel('True Label', fontsize=12)
+    ax.set_title('Confusion Matrix with Performance Metrics', fontsize=14, fontweight='bold')
+    
+    # Set tick labels
+    ax.set_xticklabels(class_names)
+    ax.set_yticklabels(class_names)
+    
+    # Add annotations explaining each quadrant
+    fontsize = 9
+    ax.text(0.3, 0.3, f'True Negatives\n(Correctly identified\nas {class_names[0]})', 
+           ha='center', va='center', color='black', fontsize=fontsize)
+    
+    ax.text(1.3, 0.3, f'False Positives\n(Incorrectly identified\nas {class_names[1]})', 
+           ha='center', va='center', color='black', fontsize=fontsize)
+    
+    ax.text(0.3, 1.3, f'False Negatives\n(Incorrectly identified\nas {class_names[0]})', 
+           ha='center', va='center', color='black', fontsize=fontsize)
+    
+    ax.text(1.3, 1.3, f'True Positives\n(Correctly identified\nas {class_names[1]})', 
+           ha='center', va='center', color='black', fontsize=fontsize)
+    
+    # Add performance metrics as a text box
+    metrics_text = (
+        f"Performance Metrics:\n"
+        f"• Accuracy: {accuracy:.2%}\n"
+        f"• Sensitivity/Recall: {sensitivity:.2%}\n"
+        f"• Specificity: {specificity:.2%}\n"
+        f"• Precision: {precision:.2%}\n"
+        f"• F1 Score: {f1:.2%}"
+    )
+    props = dict(boxstyle='round', facecolor='mintcream', alpha=0.8)
+    ax.text(1.05, 0.5, metrics_text, transform=ax.transAxes, fontsize=10,
+            verticalalignment='center', bbox=props)
+    
+    # Add descriptive caption about the metrics
+    interpretation = (
+        "Metrics Interpretation:\n"
+        "• Accuracy: Overall correctness of predictions\n"
+        "• Sensitivity: Ability to identify high yield crops correctly\n"
+        "• Specificity: Ability to identify low yield crops correctly\n"
+        "• Precision: Accuracy of positive predictions\n"
+        "• F1 Score: Balance between precision and recall"
+    )
+    
+    caption_props = dict(boxstyle='round', facecolor='aliceblue', alpha=0.8)
+    ax.text(1.05, 0.15, interpretation, transform=ax.transAxes, fontsize=9,
+            verticalalignment='center', bbox=caption_props)
+    
+    plt.tight_layout()
+    return fig, {
+        'accuracy': accuracy,
+        'sensitivity': sensitivity,
+        'specificity': specificity,
+        'precision': precision,
+        'f1': f1
+    }
+
+def generate_feature_importance_plot(importance_df, top_n=10):
+    """
+    Generate an enhanced feature importance plot with interpretations.
+    
+    Parameters:
+    importance_df (pd.DataFrame): DataFrame containing feature importance information
+    top_n (int): Number of top features to display
+    
+    Returns:
+    matplotlib.figure.Figure: Feature importance visualization
+    """
+    # Ensure we only use top N features
+    df = importance_df.sort_values('Importance', ascending=False).head(top_n)
+    
+    # Create figure and axes
+    fig, ax = plt.subplots(figsize=(10, 6))
+    
+    # Create horizontal bar chart with color gradient
+    colors = plt.cm.Greens(np.linspace(0.6, 0.95, len(df)))
+    bars = ax.barh(df['Feature'], df['Importance'], color=colors)
+    
+    # Add data labels to the right of each bar
+    for bar in bars:
+        width = bar.get_width()
+        label_x_pos = width + 0.01
+        ax.text(label_x_pos, bar.get_y() + bar.get_height()/2, f'{width:.3f}',
+               va='center', fontsize=9)
+    
+    # Customize plot appearance
+    ax.set_xlabel('Importance Score', fontsize=12)
+    ax.set_title('Feature Importance Analysis', fontsize=14, fontweight='bold')
+    ax.grid(axis='x', linestyle='--', alpha=0.6)
+    
+    # Remove top and right spines for cleaner look
+    ax.spines['top'].set_visible(False)
+    ax.spines['right'].set_visible(False)
+    
+    # Add explanation text
+    explanation = (
+        "How to interpret feature importance:\n\n"
+        "• Higher scores indicate features with\n  stronger influence on the model's predictions\n\n"
+        "• Features at the top contribute most to\n  predicting crop yield outcomes\n\n"
+        "• The model relies heavily on top 3-5 features\n  for making accurate predictions\n\n"
+        "• Features with very low importance scores\n  could potentially be removed to simplify the model"
+    )
+    
+    props = dict(boxstyle='round', facecolor='lightyellow', alpha=0.8)
+    plt.figtext(0.65, 0.15, explanation, fontsize=9, 
+                verticalalignment='bottom', bbox=props)
+    
+    plt.tight_layout()
     return fig
 
 def get_feature_importance(model, feature_names, limit=10):
@@ -326,3 +535,139 @@ def get_feature_importance(model, feature_names, limit=10):
     importance_df = importance_df.sort_values('Importance', ascending=False).head(limit)
     
     return importance_df
+
+def create_model_performance_dashboard(model, X_train, X_test, y_train, y_test, feature_names, is_classification=True):
+    """
+    Create a comprehensive model performance dashboard with visualizations and explanations.
+    
+    Parameters:
+    model: Trained ML model (pipeline)
+    X_train, X_test: Training and test feature sets
+    y_train, y_test: Training and test target values
+    feature_names: List of feature names
+    is_classification: Whether this is a classification model (vs regression)
+    
+    Returns:
+    dict: Dictionary with all visualization figures and metrics
+    """
+    results = {}
+    
+    if is_classification:
+        # 1. Get predictions
+        y_pred = model.predict(X_test)
+        y_pred_proba = model.predict_proba(X_test)[:, 1]
+        
+        # 2. Calculate basic metrics
+        from sklearn.metrics import (
+            accuracy_score, precision_score, recall_score, f1_score,
+            roc_curve, roc_auc_score, confusion_matrix, classification_report
+        )
+        
+        accuracy = accuracy_score(y_test, y_pred)
+        precision = precision_score(y_test, y_pred, zero_division=0)
+        recall = recall_score(y_test, y_pred, zero_division=0)
+        f1 = f1_score(y_test, y_pred, zero_division=0)
+        
+        # ROC curve data
+        fpr, tpr, thresholds = roc_curve(y_test, y_pred_proba)
+        roc_auc = roc_auc_score(y_test, y_pred_proba)
+        
+        # Find optimal threshold (point closest to top-left corner)
+        optimal_idx = np.argmax(tpr - fpr)
+        optimal_threshold = thresholds[optimal_idx]
+        
+        # Store these metrics
+        results['metrics'] = {
+            'accuracy': accuracy,
+            'precision': precision,
+            'recall': recall,
+            'f1_score': f1,
+            'roc_auc': roc_auc,
+            'optimal_threshold': optimal_threshold
+        }
+        
+        # 3. Generate confusion matrix
+        cm_fig, cm_metrics = generate_confusion_matrix_plot(y_test, y_pred)
+        results['confusion_matrix'] = {
+            'figure': cm_fig,
+            'metrics': cm_metrics
+        }
+        
+        # 4. Generate ROC curve
+        metrics_dict = {
+            'fpr': fpr, 
+            'tpr': tpr, 
+            'thresholds': thresholds, 
+            'auc': roc_auc,
+            'optimal_idx': optimal_idx
+        }
+        roc_fig, _ = generate_roc_curve_plot(metrics_dict)
+        results['roc_curve'] = {
+            'figure': roc_fig,
+            'data': metrics_dict
+        }
+        
+        # 5. Feature importance
+        importance_df = get_feature_importance(model, feature_names)
+        importance_fig = generate_feature_importance_plot(importance_df)
+        results['feature_importance'] = {
+            'figure': importance_fig,
+            'data': importance_df
+        }
+        
+        # 6. Generate classification report summary
+        from sklearn.metrics import classification_report
+        report = classification_report(y_test, y_pred, output_dict=True)
+        results['classification_report'] = report
+        
+    else:  # Regression model
+        # For regression models, calculate regression metrics
+        from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
+        
+        # Make predictions
+        y_pred = model.predict(X_test)
+        
+        # Calculate metrics
+        mse = mean_squared_error(y_test, y_pred)
+        rmse = np.sqrt(mse)
+        mae = mean_absolute_error(y_test, y_pred)
+        r2 = r2_score(y_test, y_pred)
+        
+        # Store metrics
+        results['metrics'] = {
+            'mse': mse,
+            'rmse': rmse,
+            'mae': mae,
+            'r2': r2
+        }
+        
+        # Feature importance for regression
+        importance_df = get_feature_importance(model, feature_names)
+        importance_fig = generate_feature_importance_plot(importance_df)
+        results['feature_importance'] = {
+            'figure': importance_fig,
+            'data': importance_df
+        }
+        
+        # Add predicted vs actual scatter plot
+        fig, ax = plt.subplots(figsize=(10, 6))
+        ax.scatter(y_test, y_pred, alpha=0.5)
+        ax.plot([y_test.min(), y_test.max()], [y_test.min(), y_test.max()], 'k--', lw=2)
+        ax.set_xlabel('Actual')
+        ax.set_ylabel('Predicted')
+        ax.set_title('Actual vs Predicted Values')
+        
+        # Add text with metrics
+        metrics_text = (
+            f"Regression Metrics:\n"
+            f"• R² Score: {r2:.3f}\n"
+            f"• RMSE: {rmse:.3f}\n"
+            f"• MAE: {mae:.3f}"
+        )
+        props = dict(boxstyle='round', facecolor='wheat', alpha=0.5)
+        ax.text(0.05, 0.95, metrics_text, transform=ax.transAxes, fontsize=10,
+                verticalalignment='top', bbox=props)
+        
+        results['prediction_plot'] = fig
+    
+    return results
