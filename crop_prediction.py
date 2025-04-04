@@ -389,43 +389,45 @@ def create_demo_data_for_classification():
 
 # Function to create the prediction UI
 def show_crop_prediction_ui(df):
-    st.header("Crop Prediction with Random Forest")
+    # Remove the header since it's handled by the radio button style in main app
     
-    # Create tabs for different prediction approaches
+    # Create a cleaner design with two sections
     prediction_tab = st.radio(
         "Select Prediction Type",
-        ["Yield Classification", "Best Crop Recommendations"],
-        horizontal=True
+        ["Crop Recommendation System", "Yield Classification"], 
+        horizontal=True,
+        label_visibility="collapsed"
     )
     
     if prediction_tab == "Yield Classification":
-        col1, col2 = st.columns([2, 1])
+        st.subheader("Crop Yield Classification with Random Forest")
         
-        with col1:
-            st.subheader("Random Forest Yield Classification")
-            st.info(
-                "This model predicts whether a region will have high or low crop yield based on "
-                "historical data. The model shows which features are most important for predictions."
-            )
+        # Layout matching the design of the screenshot 
+        left_col, right_col = st.columns([2, 1])
         
-        # Sidebar for model configuration
-        st.sidebar.header("Model Configuration")
+        with left_col:
+            st.markdown("""
+            This model classifies agricultural regions based on their yield potential.
+            It uses historical data to identify patterns in high-yielding vs. low-yielding areas.
+            """)
         
-        # Option to set threshold manually
-        use_median = st.sidebar.checkbox("Use median as threshold", value=True)
-        
-        if use_median:
-            threshold = None
-            st.sidebar.write("Using median yield as classification threshold")
-        else:
-            threshold = st.sidebar.slider(
-                "Yield threshold",
-                min_value=0.0,
-                max_value=100.0,
-                value=10.0,
-                step=0.5,
-                help="Yields above this value are classified as 'high'"
-            )
+        # Model configuration - simplified to a small sidebar
+        with st.expander("🛠️ Model Configuration", expanded=False):
+            # Option to set threshold manually
+            use_median = st.checkbox("Use median as threshold", value=True)
+            
+            if use_median:
+                threshold = None
+                st.write("Using median yield as classification threshold")
+            else:
+                threshold = st.slider(
+                    "Yield threshold",
+                    min_value=0.0,
+                    max_value=100.0,
+                    value=10.0,
+                    step=0.5,
+                    help="Yields above this value are classified as 'high'"
+                )
         
         # Train the model and get the ROC curve
         with st.spinner("Training Random Forest model..."):
@@ -434,125 +436,301 @@ def show_crop_prediction_ui(df):
         if roc_fig is None:
             st.error("Could not train model. Please check the data.")
         else:
-            # Display metrics
-            col1, col2, col3 = st.columns(3)
-            col1.metric("Accuracy", f"{accuracy:.2%}")
-            col2.metric("AUC", f"{roc_auc:.2f}")
-            col3.metric("Threshold", f"{used_threshold:.2f}")
+            # Display metrics in a more visual way
+            st.subheader("Model Performance")
             
-            # Display ROC curve
-            st.subheader("ROC Curve")
-            st.pyplot(roc_fig)
+            # Create a nicer metrics display
+            metrics_cols = st.columns(3)
             
-            # Display feature importance
-            st.subheader("Feature Importance")
+            # Accuracy metric with better styling
+            metrics_cols[0].markdown(
+                f"""
+                <div style="background-color: #f8f9fa; padding: 10px; border-radius: 5px; text-align: center; border: 1px solid #dee2e6;">
+                    <div style="font-size: 24px; font-weight: bold; color: #28a745;">{accuracy:.2%}</div>
+                    <div style="font-size: 14px; color: #6c757d;">Accuracy</div>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
             
-            # Create a bar chart for feature importance
-            fig, ax = plt.subplots(figsize=(10, 5))
-            ax.barh(feature_importance['Feature'][::-1], feature_importance['Importance'][::-1])
-            ax.set_xlabel('Importance')
-            ax.set_title('Feature Importance in Yield Classification')
-            st.pyplot(fig)
+            # AUC metric
+            metrics_cols[1].markdown(
+                f"""
+                <div style="background-color: #f8f9fa; padding: 10px; border-radius: 5px; text-align: center; border: 1px solid #dee2e6;">
+                    <div style="font-size: 24px; font-weight: bold; color: #007bff;">{roc_auc:.2f}</div>
+                    <div style="font-size: 14px; color: #6c757d;">AUC</div>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
             
-            # Prediction explorer
-            st.subheader("Prediction Explorer")
+            # Threshold metric
+            metrics_cols[2].markdown(
+                f"""
+                <div style="background-color: #f8f9fa; padding: 10px; border-radius: 5px; text-align: center; border: 1px solid #dee2e6;">
+                    <div style="font-size: 24px; font-weight: bold; color: #6f42c1;">{used_threshold:.2f}</div>
+                    <div style="font-size: 14px; color: #6c757d;">Threshold</div>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
             
-            # Allow user to select state and district
+            # Create a two-column layout for ROC curve and feature importance
             col1, col2 = st.columns(2)
             
             with col1:
-                pred_state = st.selectbox(
-                    "Select State",
-                    options=["All States"] + sorted(df['State'].unique().tolist())
-                )
+                # Display ROC curve with better styling
+                st.subheader("ROC Curve")
+                st.pyplot(roc_fig)
             
             with col2:
-                if pred_state != "All States":
-                    available_districts = sorted(df[df['State'] == pred_state]['District'].unique())
-                    pred_district = st.selectbox(
-                        "Select District",
-                        options=["All Districts"] + available_districts
-                    )
-                else:
-                    pred_district = "All Districts"
+                # Display feature importance with better styling
+                st.subheader("Feature Importance")
+                
+                # Create a horizontal bar chart for feature importance
+                fig, ax = plt.subplots(figsize=(8, 5))
+                bars = ax.barh(
+                    feature_importance['Feature'][::-1], 
+                    feature_importance['Importance'][::-1],
+                    color='#4CAF50'
+                )
+                ax.set_xlabel('Importance Score')
+                ax.set_title('Feature Importance')
+                
+                # Add percentage labels to the bars
+                for bar in bars:
+                    width = bar.get_width()
+                    label_x_pos = width + 0.01
+                    ax.text(label_x_pos, bar.get_y() + bar.get_height()/2, f'{width:.3f}',
+                           va='center')
+                
+                # Remove top and right spines
+                ax.spines['top'].set_visible(False)
+                ax.spines['right'].set_visible(False)
+                
+                # Add grid lines for readability
+                ax.grid(axis='x', linestyle='--', alpha=0.6)
+                
+                st.pyplot(fig)
             
-            if pred_state != "All States" and pred_district != "All Districts":
+            # Yield Prediction Explorer section
+            st.subheader("Yield Prediction Explorer")
+            st.markdown("Select a region to explore crop yield predictions")
+            
+            # State and district selector in two columns
+            sel_col1, sel_col2 = st.columns(2)
+            
+            with sel_col1:
+                pred_state = st.selectbox(
+                    "Select State",
+                    options=sorted(df['State'].unique().tolist())
+                )
+            
+            with sel_col2:
+                if pred_state:
+                    available_districts = sorted(df[df['State'] == pred_state]['District'].unique())
+                    if available_districts:
+                        pred_district = st.selectbox(
+                            "Select District",
+                            options=available_districts
+                        )
+                    else:
+                        pred_district = None
+                        st.warning("No districts available for this state")
+                else:
+                    pred_district = None
+                    st.info("Please select a state first")
+            
+            if pred_state and pred_district:
+                # Get recommendations
                 recommendations = predict_best_crops(df, pred_state, pred_district)
                 
                 if recommendations:
-                    st.subheader(f"Top Crop Recommendations for {pred_district}, {pred_state}")
+                    st.subheader(f"Yield Predictions for {pred_district}, {pred_state}")
                     
-                    for i, (crop, yield_val, probability) in enumerate(recommendations):
-                        st.markdown(
-                            f"""
-                            <div class="crop-recommendation-container">
-                                <h3>#{i+1}: {crop}</h3>
-                                <p>Average Yield: {yield_val:.2f} tonnes/hectare</p>
-                                <div style="display: flex; justify-content: space-between; align-items: center;">
-                                    <span>Success Probability: {probability:.1f}%</span>
+                    # Create a container for the predictions
+                    pred_container = st.container()
+                    
+                    with pred_container:
+                        # Show top 3 recommendations in a modern card design
+                        for i, (crop, yield_val, probability) in enumerate(recommendations[:3]):
+                            card_bg_color = "#f8f9fa" if i % 2 == 0 else "#ffffff"
+                            text_color = "#212529"
+                            
+                            # Determine color based on probability
+                            if probability > 80:
+                                progress_color = "#28a745"  # Green for high probability
+                            elif probability > 50:
+                                progress_color = "#ffc107"  # Yellow for medium
+                            else:
+                                progress_color = "#dc3545"  # Red for low
+                            
+                            pred_container.markdown(
+                                f"""
+                                <div style="background-color: {card_bg_color}; border-radius: 5px; padding: 15px; margin-bottom: 15px; border: 1px solid #dee2e6;">
+                                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                                        <h4 style="margin: 0; color: {text_color};">{crop}</h4>
+                                        <span style="font-weight: bold; color: {text_color};">Yield: {yield_val:.2f} t/ha</span>
+                                    </div>
+                                    <div style="margin-top: 10px;">
+                                        <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                                            <span style="font-size: 14px; color: #6c757d;">Success Probability</span>
+                                            <span style="font-size: 14px; color: {text_color};">{probability:.1f}%</span>
+                                        </div>
+                                        <div style="width: 100%; height: 8px; background-color: #e9ecef; border-radius: 4px; overflow: hidden;">
+                                            <div style="width: {probability}%; height: 100%; background-color: {progress_color};"></div>
+                                        </div>
+                                    </div>
                                 </div>
-                                <div class="progress-container">
-                                    <div class="progress-bar" style="width: {probability:.1f}%;"></div>
-                                </div>
-                            </div>
-                            """, 
-                            unsafe_allow_html=True
-                        )
+                                """, 
+                                unsafe_allow_html=True
+                            )
                 else:
-                    st.info("No crop recommendations available for the selected region.")
+                    st.info("No crop yield predictions available for the selected region.")
     
-    elif prediction_tab == "Best Crop Recommendations":
+    elif prediction_tab == "Crop Recommendation System":
         st.subheader("Crop Recommendation System")
         
+        # Create a layout matching the screenshot
         col1, col2 = st.columns(2)
         with col1:
-            state = st.selectbox("Select State", ["All States"] + sorted(df['State'].unique().tolist()))
+            state = st.selectbox("Select State", sorted(df['State'].unique().tolist()))
             
         with col2:
-            if state != "All States":
+            # Set a default district if available
+            if state:
                 districts = sorted(df[df['State'] == state]['District'].unique())
-                district = st.selectbox("Select District", ["All Districts"] + districts)
+                if len(districts) > 0:
+                    district = st.selectbox("Select District", districts)
+                else:
+                    district = None
+                    st.error("No districts available for the selected state.")
             else:
-                district = "All Districts"
+                district = None
+                st.info("Please select a state first.")
         
-        if state != "All States" and district != "All Districts":
+        if state and district:
             st.subheader(f"Top Recommended Crops for {district}, {state}")
             
-            # Get crop recommendations
+            # Get crop recommendations based on the data
             recommendations = predict_best_crops(df, state, district)
             
             if recommendations:
-                for i, (crop, yield_val, probability) in enumerate(recommendations):
+                for i, (crop, yield_val, probability) in enumerate(recommendations[:3]):  # Limit to top 3 recommendations
+                    # Format the recommendation cards to match the screenshot
+                    # Create a card with left border accent and clean design
+                    card_bg_color = "#f0f7ff" if i % 2 == 0 else "#f9f9f9"
+                    border_color = "#4CAF50"  # Green accent color
+                    
+                    # Calculate progress bar style
+                    progress_color = "#4CAF50"
+                    
                     st.markdown(
                         f"""
-                        <div class="crop-recommendation-container">
-                            <h3>#{i+1}: {crop}</h3>
-                            <p>Average Yield: {yield_val:.2f} tonnes/hectare</p>
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span>Success Probability: {probability:.1f}%</span>
+                        <div style="background-color: {card_bg_color}; border-radius: 5px; padding: 15px; margin-bottom: 15px; border-left: 5px solid {border_color};">
+                            <h3 style="margin-top: 0; font-size: 18px;">#{i+1}: {crop}</h3>
+                            <div style="margin-bottom: 5px;">
+                                <span style="font-size: 14px;">Average Yield: {yield_val:.2f} tonnes/hectare</span>
                             </div>
-                            <div class="progress-container">
-                                <div class="progress-bar" style="width: {probability:.1f}%;"></div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                                <span style="font-size: 14px;">Success Probability: {probability:.1f}%</span>
+                            </div>
+                            <div style="width: 100%; height: 8px; background-color: #e0e0e0; border-radius: 4px;">
+                                <div style="width: {probability}%; height: 100%; background-color: {progress_color}; border-radius: 4px;"></div>
                             </div>
                         </div>
                         """, 
                         unsafe_allow_html=True
                     )
+                
+                # Add the Detailed Crop Analysis section
+                st.subheader("Detailed Crop Analysis")
+                st.markdown("Select a crop to see detailed production history")
+                
+                # Default to the first recommended crop
+                default_crop = recommendations[0][0] if recommendations else ""
+                selected_crop = st.selectbox("", [rec[0] for rec in recommendations], index=0, label_visibility="collapsed")
+                
+                if selected_crop:
+                    # Create a detailed analysis section
+                    st.markdown(f"<h2>Production History for {selected_crop}</h2>", unsafe_allow_html=True)
                     
-                    # If it's the top crop, show production history
-                    if i == 0:
-                        crop_name = crop
-                        history_df = get_crop_production_history(df, state, district, crop_name)
+                    # Show production trend analysis with bullet points
+                    st.markdown("### Production Trend Analysis:")
+                    
+                    # Generate some trend analysis (this would be dynamic in a real application)
+                    history_df = get_crop_production_history(df, state, district, selected_crop)
+                    
+                    if not history_df.empty:
+                        # Calculate some statistics for display
+                        years_span = len(history_df['Year'].unique())
+                        avg_production = history_df['Total_Production'].mean()
                         
-                        if not history_df.empty:
-                            st.subheader(f"{crop_name} Production History")
+                        # Calculate trend (simple linear regression)
+                        if len(history_df) > 1:
+                            years_numeric = np.arange(len(history_df))
+                            trend_coef = np.polyfit(years_numeric, history_df['Total_Production'], 1)[0]
+                            percent_change = (trend_coef / history_df['Total_Production'].iloc[0]) * 100 if history_df['Total_Production'].iloc[0] != 0 else 0
                             
-                            fig = plt.figure(figsize=(10, 5))
-                            plt.plot(history_df['Year'], history_df['Total_Production'], marker='o', linestyle='-', color='green')
+                            trend_direction = "increasing" if percent_change > 0 else "decreasing"
+                            trend_text = f"{abs(percent_change):.1f}%"
+                        else:
+                            trend_direction = "stable"
+                            trend_text = "0.0%"
+                        
+                        # Display bullet points
+                        st.markdown(f"""
+                        * Historical data spans {years_span} years
+                        * Production is slightly {trend_direction} ({trend_text})
+                        * Average annual production: {avg_production:.2f} tonnes
+                        """)
+                        
+                        # Create the chart
+                        st.markdown(f"### {selected_crop} Production in {district}, {state}")
+                        
+                        # Create a line chart for production history
+                        fig = plt.figure(figsize=(10, 6))
+                        
+                        if len(history_df) > 0:
+                            # Sort by year to ensure proper line plot
+                            history_df = history_df.sort_values('Year')
+                            
+                            # Create the chart with proper styling to match screenshot
+                            plt.plot(
+                                history_df['Year'], 
+                                history_df['Total_Production'], 
+                                marker='o', 
+                                linestyle='-', 
+                                color='#1f77b4',  # Blue color matching screenshot
+                                linewidth=2
+                            )
+                            
+                            # Set range with some buffer
+                            ymin = max(0, history_df['Total_Production'].min() * 0.9)
+                            ymax = history_df['Total_Production'].max() * 1.1
+                            
+                            # Set y-axis limit to match screenshot style
+                            plt.ylim(ymin, ymax)
+                            
+                            # Add horizontal grid lines only
+                            plt.grid(axis='y', linestyle='--', alpha=0.7)
+                            
+                            # Format the y-axis with K/M suffix
+                            plt.ticklabel_format(style='plain', axis='y')
+                            
+                            # Label the axes
                             plt.xlabel('Year')
                             plt.ylabel('Production (Tonnes)')
-                            plt.title(f'{crop_name} Production History in {district}, {state}')
-                            plt.grid(True)
+                            
+                            # Remove the top and right spines to match the screenshot
+                            plt.gca().spines['top'].set_visible(False)
+                            plt.gca().spines['right'].set_visible(False)
+                            
+                            # Display the matplotlib figure in Streamlit
                             st.pyplot(fig)
+                        else:
+                            st.info("Not enough historical data available for this crop.")
+                    else:
+                        st.info("No historical production data available for this crop in this region.")
             else:
-                st.info("No crop recommendations available for the selected region. Try a different location.")
+                st.info("No crop recommendations available for this region. Try a different location.")
