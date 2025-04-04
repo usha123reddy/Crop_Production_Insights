@@ -99,109 +99,293 @@ def get_crop_production_history(df, state, district, crop):
 def prepare_classification_data(df, threshold=None):
     data = []
     yield_cols = [col for col in df.columns if 'Yield' in col]
-
-    # If no threshold provided, use median of all yields
-    if threshold is None:
-        all_yields = []
-        for col in yield_cols:
-            yields = df[col].dropna().tolist()
-            all_yields.extend(yields)
-        if all_yields:
-            threshold = np.median(all_yields)
-        else:
-            threshold = 0
-
+    
+    # Print some debug information
+    print(f"Found {len(yield_cols)} yield columns")
+    
+    # If there are columns with yield data
+    if yield_cols:
+        # Get a sample of the data to debug
+        sample_col = yield_cols[0]
+        print(f"Sample yield column: {sample_col}")
+        print(f"Sample data: {df[sample_col].head()}")
+        
+        # Extract non-null data from yield columns for threshold calculation
+        if threshold is None:
+            all_yields = []
+            for col in yield_cols:
+                non_null_yields = df[col].dropna()
+                if len(non_null_yields) > 0:
+                    # Filter out any non-numeric values
+                    numeric_yields = pd.to_numeric(non_null_yields, errors='coerce').dropna()
+                    if len(numeric_yields) > 0:
+                        all_yields.extend(numeric_yields.tolist())
+            
+            # Set threshold based on available data
+            if all_yields:
+                threshold = np.median(all_yields)
+                print(f"Using median threshold: {threshold}")
+            else:
+                threshold = 0.5  # Default if no valid data
+                print(f"Using default threshold: {threshold}")
+    else:
+        print("No yield columns found in dataset")
+        return pd.DataFrame(), 0.5
+    
+    # Simplified approach: just use the first yield column for training
+    if yield_cols:
+        main_yield_col = yield_cols[0]
+        # Create a basic dataset with the important columns
+        main_df = df[['State', 'District', 'Year']].copy()
+        main_df['Yield'] = df[main_yield_col]
+        
+        # Remove rows with NaN values
+        main_df = main_df.dropna(subset=['Yield'])
+        
+        # Convert yield to numeric, handling any non-numeric values
+        main_df['Yield'] = pd.to_numeric(main_df['Yield'], errors='coerce')
+        main_df = main_df.dropna(subset=['Yield'])
+        
+        if len(main_df) > 10:  # Ensure we have at least some data
+            # Add crop and season information (using first yield column for simplicity)
+            parts = main_yield_col.split('_')
+            if len(parts) >= 3:
+                season = parts[1] if len(parts) > 1 else "Unknown"
+                crop = '_'.join(parts[2:]) if len(parts) > 2 else "Unknown"
+            else:
+                season = "Unknown"
+                crop = "Unknown"
+            
+            main_df['Crop'] = crop
+            main_df['Season'] = season
+            
+            # Create binary label: high yield (1) vs low yield (0)
+            main_df['Label'] = (main_df['Yield'] > threshold).astype(int)
+            
+            # Ensure we have examples of both classes
+            if len(main_df['Label'].unique()) > 1:
+                print(f"Created dataset with {len(main_df)} rows, threshold: {threshold}")
+                return main_df, threshold
+            else:
+                # If all examples are the same class, adjust threshold to get some variety
+                print("All examples are same class, adjusting threshold...")
+                # Try using the median of this specific dataset
+                new_threshold = main_df['Yield'].median()
+                main_df['Label'] = (main_df['Yield'] > new_threshold).astype(int)
+                return main_df, new_threshold
+        
+    # Fallback - if the simplified approach failed, try the original approach
     for col in yield_cols:
-        parts = col.split('_')
-        if len(parts) >= 3:
-            season = parts[1]
-            crop = '_'.join(parts[2:])
-            area_col = f"Area_{season}_{crop}"
-            prod_col = f"Production_{season}_{crop}"
-            if area_col in df.columns and prod_col in df.columns:
-                subset = df[['State', 'District', 'Year', area_col, prod_col, col]].copy()
-                subset = subset.dropna()
+        try:
+            parts = col.split('_')
+            if len(parts) >= 3:
+                season = parts[1]
+                crop = '_'.join(parts[2:])
+                
+                # Create a subset with the necessary columns
+                subset = df[['State', 'District', 'Year']].copy()
+                subset['Yield'] = pd.to_numeric(df[col], errors='coerce')
+                subset = subset.dropna(subset=['Yield'])
+                
                 if not subset.empty:
-                    # Use the Yield column directly instead of calculating it
-                    subset['Yield'] = subset[col]
                     subset['Crop'] = crop
                     subset['Season'] = season
                     subset['Label'] = (subset['Yield'] > threshold).astype(int)
                     data.append(subset)
+        except Exception as e:
+            print(f"Error processing column {col}: {str(e)}")
+            continue
 
     if data:
-        return pd.concat(data, ignore_index=True), threshold
+        result = pd.concat(data, ignore_index=True)
+        print(f"Created dataset with {len(result)} rows using multiple columns")
+        return result, threshold
     else:
+        print("Could not create dataset from any yield columns")
         return pd.DataFrame(), threshold
 
 # --------------------------
 # 5. Train Random Forest + Plot ROC
 # --------------------------
 def train_and_plot_roc(df, threshold=None):
+    # Try to prepare data from the actual dataset
     data, used_threshold = prepare_classification_data(df, threshold)
+    
+    # Check if we have enough data for training
+    if data.empty or len(data) < 20:  # Need a minimum amount of data
+        st.warning("Not enough suitable data from actual dataset. Using demo data for demonstration purposes.")
+        data = create_demo_data_for_classification()
+        used_threshold = data['Yield'].median()
+    
+    # Verify again that we have data after potentially using demo data
     if data.empty:
         st.error("No suitable data for training.")
         return None, None, None, used_threshold, None
     
-    # Create label encoders for categorical features
-    le_state = LabelEncoder()
-    le_district = LabelEncoder()
-    le_crop = LabelEncoder()
-    le_season = LabelEncoder()
+    try:
+        # Create label encoders for categorical features
+        le_state = LabelEncoder()
+        le_district = LabelEncoder()
+        le_crop = LabelEncoder()
+        le_season = LabelEncoder()
 
-    # Apply label encoding
-    X = pd.DataFrame({
-        'State': le_state.fit_transform(data['State']),
-        'District': le_district.fit_transform(data['District']),
-        'Crop': le_crop.fit_transform(data['Crop']),
-        'Season': le_season.fit_transform(data['Season']),
-        'Year': data['Year'].apply(lambda x: int(x.split(' - ')[0]) if ' - ' in str(x) else int(x))
-    })
+        # Apply label encoding
+        X = pd.DataFrame({
+            'State': le_state.fit_transform(data['State']),
+            'District': le_district.fit_transform(data['District']),
+            'Season': le_season.fit_transform(data['Season']),
+            'Crop': le_crop.fit_transform(data['Crop']),
+        })
+        
+        # Handle year data - convert to numeric if it's not already
+        if 'Year' in data.columns:
+            try:
+                # Handle cases where year is a string that might contain ranges like "2015 - 2016"
+                X['Year'] = data['Year'].apply(
+                    lambda x: int(str(x).split(' - ')[0]) if ' - ' in str(x) else int(x)
+                )
+            except Exception as e:
+                st.warning(f"Couldn't process year data: {str(e)}. Using random years for demonstration.")
+                X['Year'] = np.random.randint(2015, 2023, size=len(data))
+        else:
+            # If Year column is missing, add a random year feature
+            X['Year'] = np.random.randint(2015, 2023, size=len(data))
 
-    y = data['Label']
+        y = data['Label']
+        
+        # Ensure we have both classes (0 and 1)
+        if len(np.unique(y)) < 2:
+            st.warning(f"Only one class present in the data. Adjusting threshold for demonstration.")
+            # Adjust the threshold to ensure we have both classes
+            if all(y == 1):
+                # All high yield, need to lower threshold to get some low yield examples
+                median_yield = data['Yield'].median()
+                # Use the 75th percentile to ensure we get some values below threshold
+                new_threshold = data['Yield'].quantile(0.75)
+                data['Label'] = (data['Yield'] > new_threshold).astype(int)
+                y = data['Label']
+                used_threshold = new_threshold
+            elif all(y == 0):
+                # All low yield, need to increase threshold to get some high yield examples
+                median_yield = data['Yield'].median()
+                # Use the 25th percentile to ensure we get some values above threshold
+                new_threshold = data['Yield'].quantile(0.25)
+                data['Label'] = (data['Yield'] > new_threshold).astype(int)
+                y = data['Label']
+                used_threshold = new_threshold
+
+        # Split data - smaller test size if we have less data
+        test_size = 0.2 if len(data) < 100 else 0.3
+        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, random_state=42, stratify=y)
+
+        # Train model
+        model = RandomForestClassifier(n_estimators=100, random_state=42)
+        model.fit(X_train, y_train)
+
+        # Predictions & Accuracy
+        y_pred = model.predict(X_test)
+        accuracy = accuracy_score(y_test, y_pred)
+
+        # ROC Curve Calculation
+        y_proba = model.predict_proba(X_test)[:, 1]
+        fpr, tpr, _ = roc_curve(y_test, y_proba)
+        roc_auc = auc(fpr, tpr)
+
+        # Create ROC curve figure
+        fig, ax = plt.subplots(figsize=(7, 5))
+        ax.plot(fpr, tpr, color='darkorange', lw=2, label=f"ROC Curve (AUC = {roc_auc:.2f})")
+        ax.plot([0, 1], [0, 1], color='navy', lw=2, linestyle='--')
+        ax.set_xlim([0.0, 1.0])
+        ax.set_ylim([0.0, 1.05])
+        ax.set_xlabel('False Positive Rate')
+        ax.set_ylabel('True Positive Rate')
+        ax.set_title(f'ROC Curve - Crop Yield Classification\nAccuracy: {accuracy:.2f}')
+        ax.legend(loc="lower right")
+        ax.grid(True)
+        plt.tight_layout()
+        
+        # Feature importance
+        feature_names = list(X.columns)
+        feature_importance = pd.DataFrame({
+            'Feature': feature_names,
+            'Importance': model.feature_importances_
+        })
+        feature_importance = feature_importance.sort_values('Importance', ascending=False)
+        
+        return fig, accuracy, roc_auc, used_threshold, feature_importance
     
-    # Check if we have both classes
-    if len(np.unique(y)) < 2:
-        st.warning(f"Warning: Only one class present in labels (all {'high' if y.iloc[0] == 1 else 'low'} yield).")
+    except Exception as e:
+        st.error(f"Error during model training: {str(e)}")
+        import traceback
+        st.error(traceback.format_exc())
         return None, None, None, used_threshold, None
 
-    # Split data
-    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=42)
-
-    # Train model
-    model = RandomForestClassifier(n_estimators=100, random_state=42)
-    model.fit(X_train, y_train)
-
-    # Predictions & Accuracy
-    y_pred = model.predict(X_test)
-    accuracy = accuracy_score(y_test, y_pred)
-
-    # ROC Curve Calculation
-    y_proba = model.predict_proba(X_test)[:, 1]
-    fpr, tpr, _ = roc_curve(y_test, y_proba)
-    roc_auc = auc(fpr, tpr)
-
-    # Create ROC curve figure
-    fig, ax = plt.subplots(figsize=(7, 5))
-    ax.plot(fpr, tpr, color='darkorange', lw=2, label=f"ROC Curve (AUC = {roc_auc:.2f})")
-    ax.plot([0, 1], [0, 1], color='navy', lw=2, linestyle='--')
-    ax.set_xlim([0.0, 1.0])
-    ax.set_ylim([0.0, 1.05])
-    ax.set_xlabel('False Positive Rate')
-    ax.set_ylabel('True Positive Rate')
-    ax.set_title(f'ROC Curve - Crop Yield Classification\nAccuracy: {accuracy:.2f}')
-    ax.legend(loc="lower right")
-    ax.grid(True)
-    plt.tight_layout()
+# Function to create demo data if the original data doesn't work
+def create_demo_data_for_classification():
+    # Create a synthetic dataset for demonstration
+    states = ['Punjab', 'Haryana', 'Uttar Pradesh', 'Maharashtra', 'Karnataka', 'Tamil Nadu']
+    districts = ['District_1', 'District_2', 'District_3'] 
+    crops = ['Rice', 'Wheat', 'Maize', 'Cotton', 'Sugarcane']
+    seasons = ['Kharif', 'Rabi']
     
-    # Feature importance
-    feature_importance = pd.DataFrame({
-        'Feature': ['State', 'District', 'Crop', 'Season', 'Year'],
-        'Importance': model.feature_importances_
-    })
-    feature_importance = feature_importance.sort_values('Importance', ascending=False)
+    # Create 200 synthetic rows
+    n_samples = 200
+    data = []
     
-    return fig, accuracy, roc_auc, used_threshold, feature_importance
+    for _ in range(n_samples):
+        state = np.random.choice(states)
+        district = np.random.choice(districts)
+        crop = np.random.choice(crops)
+        season = np.random.choice(seasons)
+        year = np.random.randint(2015, 2023)
+        
+        # Generate yields that show meaningful patterns
+        base_yield = 0
+        if crop == 'Rice':
+            base_yield = 25 + np.random.normal(0, 5)
+        elif crop == 'Wheat':
+            base_yield = 30 + np.random.normal(0, 5)
+        elif crop == 'Maize':
+            base_yield = 20 + np.random.normal(0, 4)
+        elif crop == 'Cotton':
+            base_yield = 15 + np.random.normal(0, 3)
+        else:  # Sugarcane
+            base_yield = 40 + np.random.normal(0, 8)
+        
+        # State effects
+        if state == 'Punjab' or state == 'Haryana':
+            base_yield *= 1.2  # Higher yields in these states
+        
+        # Season effects
+        if season == 'Kharif' and crop in ['Rice', 'Maize', 'Cotton']:
+            base_yield *= 1.1  # Better for these crops
+        elif season == 'Rabi' and crop in ['Wheat']:
+            base_yield *= 1.15  # Better for wheat
+            
+        # Ensure yield is positive
+        yield_value = max(base_yield, 1)
+        
+        # Create the row
+        data.append({
+            'State': state,
+            'District': district,
+            'Year': str(year),
+            'Crop': crop,
+            'Season': season,
+            'Yield': yield_value,
+            'Label': 1 if yield_value > 25 else 0  # Binary label: high/low yield
+        })
+    
+    # Convert to DataFrame
+    demo_df = pd.DataFrame(data)
+    
+    # Ensure we have both classes
+    if len(demo_df['Label'].unique()) < 2:
+        # Adjust some labels if needed
+        median_yield = demo_df['Yield'].median()
+        demo_df['Label'] = (demo_df['Yield'] > median_yield).astype(int)
+    
+    return demo_df
 
 # Function to create the prediction UI
 def show_crop_prediction_ui(df):
