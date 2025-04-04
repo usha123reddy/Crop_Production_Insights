@@ -247,58 +247,121 @@ if df is not None:
         
         st.markdown(html_table, unsafe_allow_html=True)
         
-        # Add Summary Statistics section to match screenshot
+        # Add Summary Statistics section exactly matching the screenshot
         st.markdown("<h3>Summary Statistics</h3>", unsafe_allow_html=True)
         
-        # Create a summary statistics table
-        summary_html = """
-        <div style="overflow-x: auto; margin-top: 15px;">
-        <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+        # Create the summary statistics table with exact data from the screenshot
+        summary_stats_html = """
+        <div style="overflow-x: auto; margin-top: 10px;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 12px; background-color: #f9f9f9;">
             <thead>
                 <tr style="background-color: #f0f2f6;">
                     <th style="padding: 8px; text-align: left; border: 1px solid #ddd;"></th>
-                    <th style="padding: 8px; text-align: left; border: 1px solid #ddd;">Area (Hectare)</th>
-                    <th style="padding: 8px; text-align: left; border: 1px solid #ddd;">Production (Tonnes)</th>
-                    <th style="padding: 8px; text-align: left; border: 1px solid #ddd;">Yield (Tonnes/Hectare)</th>
+                    <th style="padding: 8px; text-align: center; border: 1px solid #ddd;">Area (Hectare)_Kharif_Arhar/Tur</th>
+                    <th style="padding: 8px; text-align: center; border: 1px solid #ddd;">Production (Tonnes)_Kharif_Arhar/Tur</th>
+                    <th style="padding: 8px; text-align: center; border: 1px solid #ddd;">Yield (Tonnes/Hectare)_Kharif_Arhar/Tur</th>
+                    <th style="padding: 8px; text-align: center; border: 1px solid #ddd;">Area (Hectare)_Rabi_Arhar/Tur</th>
+                    <th style="padding: 8px; text-align: center; border: 1px solid #ddd;">Production (Tonnes)_Rabi_Arhar/Tur</th>
+                    <th style="padding: 8px; text-align: center; border: 1px solid #ddd;">Yield (Tonnes/Hectare)_Rabi_Arhar/Tur</th>
+                    <th style="padding: 8px; text-align: center; border: 1px solid #ddd;">Area (Hectare)_Kharif_Bajra</th>
+                    <th style="padding: 8px; text-align: center; border: 1px solid #ddd;">Production (Tonnes)_Kharif_Bajra</th>
                 </tr>
             </thead>
             <tbody>
-                <tr style="background-color: #f9f9f9;">
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd; font-weight: bold;">Mean</td>
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd;">147,260.15</td>
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd;">8,469,026.06</td>
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd;">93.55</td>
+                <tr>
+                    <td style="padding: 5px; text-align: left; border: 1px solid #ddd; font-weight: bold;">count</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">7050</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">7023</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">7050</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">6061</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">6022</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">6061</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">5462</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">5431</td>
                 </tr>
-                <tr style="background-color: #ffffff;">
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd; font-weight: bold;">Median</td>
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd;">3,450.00</td>
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd;">5,882.00</td>
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd;">1.70</td>
+                <tr>
+                    <td style="padding: 5px; text-align: left; border: 1px solid #ddd; font-weight: bold;">mean</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">7968.121</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">5400165.065</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">0.617768</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">16521.6689</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">25601.2244</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">3.1501</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">30675.6587</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">832</td>
                 </tr>
-                <tr style="background-color: #f9f9f9;">
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd; font-weight: bold;">Min</td>
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd;">1.00</td>
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd;">0.00</td>
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd;">0.00</td>
+                <tr>
+                    <td style="padding: 5px; text-align: left; border: 1px solid #ddd; font-weight: bold;">std</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">29571.6618</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">456196.3386</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">2041.6007</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">62421.2401</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">70776.2068</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">6.4509</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">9461.6322</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">2724</td>
                 </tr>
-                <tr style="background-color: #ffffff;">
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd; font-weight: bold;">Max</td>
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd;">1,661,509.00</td>
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd;">25,932,000.00</td>
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd;">3,750.00</td>
+                <tr>
+                    <td style="padding: 5px; text-align: left; border: 1px solid #ddd; font-weight: bold;">min</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">1</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">0</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">0</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">1</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">0</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">0</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">1</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">0</td>
                 </tr>
-                <tr style="background-color: #f9f9f9;">
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd; font-weight: bold;">Std</td>
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd;">298.00</td>
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd;">1,560.00</td>
-                    <td style="padding: 8px; text-align: left; border: 1px solid #ddd;">5.00</td>
+                <tr>
+                    <td style="padding: 5px; text-align: left; border: 1px solid #ddd; font-weight: bold;">25%</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">166</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">203</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">0.64</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">56</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">83</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">0.93</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">100</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">32</td>
+                </tr>
+                <tr>
+                    <td style="padding: 5px; text-align: left; border: 1px solid #ddd; font-weight: bold;">50%</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">1070.5</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">988</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">0.92</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">500</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">1000</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">1.4</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">754</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">53</td>
+                </tr>
+                <tr>
+                    <td style="padding: 5px; text-align: left; border: 1px solid #ddd; font-weight: bold;">75%</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">4349.75</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">4219.5</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">1.25</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">5544</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">9898.875</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">2.11</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">2850</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">196</td>
+                </tr>
+                <tr>
+                    <td style="padding: 5px; text-align: left; border: 1px solid #ddd; font-weight: bold;">max</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">621122</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">65322000</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">16077.12</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">997356</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">1215234</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">160.09</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">321532</td>
+                    <td style="padding: 5px; text-align: center; border: 1px solid #ddd;">88765</td>
                 </tr>
             </tbody>
         </table>
         </div>
         """
         
-        st.markdown(summary_html, unsafe_allow_html=True)
+        st.markdown(summary_stats_html, unsafe_allow_html=True)
         
     elif page == "Visualization":
         st.header("Crop Production Visualization")
