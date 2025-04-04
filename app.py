@@ -6,7 +6,11 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import matplotlib.pyplot as plt
 import seaborn as sns
-from utils import load_data, filter_data, get_summary_stats
+from utils import (
+    load_data, filter_data, get_summary_stats,
+    prepare_data_for_prediction, train_random_forest_model,
+    generate_roc_curve_plot, get_feature_importance
+)
 import base64
 from io import BytesIO
 import re
@@ -115,9 +119,6 @@ else:
     try:
         df = load_data("attached_assets/crop_production_india.csv")
         st.markdown('<div class="success-box">Data loaded successfully: Default India crop production data</div>', unsafe_allow_html=True)
-    except FileNotFoundError:
-        st.error("Default dataset not found. Please upload a CSV file.")
-        df = None
     except FileNotFoundError:
         st.error("Default dataset not found. Please upload a CSV file.")
         df = None
@@ -377,45 +378,262 @@ if df is not None:
             st.plotly_chart(fig, use_container_width=True)
             
     elif page == "Crop Prediction":
-        st.header("Crop Recommendation System")
+        st.header("Crop Prediction with Random Forest")
         
-        col1, col2 = st.columns(2)
+        # Sidebar for model configuration
+        st.sidebar.header("Model Configuration")
+        
+        # Select prediction type
+        prediction_type = st.sidebar.radio(
+            "Prediction Type",
+            options=["Classification", "Regression"],
+            index=0
+        )
+        
+        # Select crop
+        selected_prediction_crop = st.sidebar.selectbox(
+            "Select Crop for Prediction",
+            options=sorted(list(crop_names))
+        )
+        
+        # Select target variable
+        target_column_type = st.sidebar.radio(
+            "Target Variable",
+            options=["Yield", "Production", "Area"],
+            index=0
+        )
+        
+        # Main content
+        col1, col2 = st.columns([2, 1])
+        
         with col1:
-            state = st.selectbox("Select State", sorted(df['State'].unique()))
+            st.subheader(f"Random Forest {prediction_type} for {selected_prediction_crop} {target_column_type}")
             
-        with col2:
-            if state:
-                districts = sorted(df[df['State'] == state]['District'].unique())
-                district = st.selectbox("Select District", districts)
-            else:
-                district = None
-        
-        if state and district:
-            st.subheader(f"Top Recommended Crops for {district}, {state}")
-            
-            # Create recommendation cards (sample data)
-            recommendations = [
-                {"rank": 1, "crop": "Bajra", "yield": 17.99, "probability": 100.0},
-                {"rank": 2, "crop": "Rice", "yield": 7.61, "probability": 40.3},
-                {"rank": 3, "crop": "Ragi", "yield": 5.89, "probability": 25.7}
-            ]
-            
-            for rec in recommendations:
-                st.markdown(
-                    f"""
-                    <div class="crop-recommendation-container">
-                        <h3>#{rec['rank']}: {rec['crop']}</h3>
-                        <p>Average Yield: {rec['yield']} tonnes/hectare</p>
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <span>Success Probability: {rec['probability']}%</span>
-                        </div>
-                        <div class="progress-container">
-                            <div class="progress-bar" style="width: {rec['probability']}%;"></div>
-                        </div>
-                    </div>
-                    """, 
-                    unsafe_allow_html=True
+            # Description
+            if prediction_type == "Classification":
+                st.info(
+                    f"This model predicts whether a region will have above-median {target_column_type} "
+                    f"for {selected_prediction_crop} based on historical data. We'll show the accuracy and ROC curve."
                 )
+            else:
+                st.info(
+                    f"This model predicts the exact {target_column_type} value for {selected_prediction_crop} "
+                    f"based on historical data. We'll show the R² score and mean squared error."
+                )
+        
+        with col2:
+            st.metric(
+                "Data Points",
+                value=len(df.dropna(subset=[col for col in df.columns if target_column_type in col and selected_prediction_crop in col]))
+            )
+        
+        # Prepare data for prediction
+        X, y, feature_names, categorical_features = prepare_data_for_prediction(
+            df, 
+            selected_prediction_crop, 
+            target_column_type, 
+            prediction_type.lower()
+        )
+        
+        if X is None or y is None:
+            st.error(f"Insufficient data for {selected_prediction_crop} {target_column_type} prediction.")
+            st.stop()
+        
+        # Train the model
+        with st.spinner("Training Random Forest model..."):
+            model, X_train, X_test, y_train, y_test, metrics = train_random_forest_model(
+                X, y, categorical_features, prediction_type.lower()
+            )
+        
+        # Display metrics
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            st.subheader("Model Performance")
+            
+            if prediction_type == "Classification":
+                st.metric("Accuracy", f"{metrics['accuracy']:.2%}")
+                st.metric("AUC", f"{metrics['auc']:.2f}")
+            else:
+                st.metric("R² Score", f"{metrics['r2_score']:.2f}")
+                st.metric("Root Mean Squared Error", f"{metrics['root_mean_squared_error']:.2f}")
+        
+        with col2:
+            # Feature importance
+            st.subheader("Feature Importance")
+            importance_df = get_feature_importance(model, feature_names)
+            
+            fig, ax = plt.subplots(figsize=(10, 6))
+            ax.barh(importance_df['Feature'][::-1], importance_df['Importance'][::-1])
+            ax.set_xlabel('Importance')
+            ax.set_title('Feature Importance')
+            st.pyplot(fig)
+        
+        # ROC curve for classification
+        if prediction_type == "Classification":
+            st.subheader("ROC Curve")
+            roc_fig = generate_roc_curve_plot(metrics)
+            st.pyplot(roc_fig)
+        
+        # Prediction explorer
+        st.subheader("Prediction Explorer")
+        
+        # Allow user to select state and district
+        col1, col2, col3 = st.columns(3)
+        
+        with col1:
+            pred_state = st.selectbox(
+                "Select State",
+                options=sorted(df['State'].unique())
+            )
+        
+        with col2:
+            if pred_state:
+                available_districts = sorted(df[df['State'] == pred_state]['District'].unique())
+                pred_district = st.selectbox(
+                    "Select District",
+                    options=available_districts
+                )
+            else:
+                pred_district = None
+        
+        with col3:
+            pred_year = st.selectbox(
+                "Select Year",
+                options=sorted(df['Year'].unique()),
+                index=len(sorted(df['Year'].unique())) - 1  # Select the latest year by default
+            )
+        
+        # Create input data for prediction
+        if pred_state and pred_district and pred_year:
+            # Create a sample dataframe for prediction
+            sample_df = pd.DataFrame({
+                'State': [pred_state],
+                'District': [pred_district],
+                'Year': [pred_year]
+            })
+            
+            # Extract year 
+            sample_df['Year_Numeric'] = sample_df['Year'].apply(lambda x: int(x.split(' - ')[0]) if ' - ' in x else int(x))
+            
+            # Add season information
+            target_cols = [col for col in df.columns if target_column_type in col and selected_prediction_crop in col]
+            if target_cols:
+                target_col = target_cols[0]
+                if 'Kharif' in target_col:
+                    sample_df['Season'] = 'Kharif'
+                elif 'Rabi' in target_col:
+                    sample_df['Season'] = 'Rabi'
+            
+            # Make prediction
+            try:
+                X_sample = sample_df[feature_names].copy()
+                
+                if prediction_type == "Classification":
+                    prediction = model.predict(X_sample)[0]
+                    probability = model.predict_proba(X_sample)[0, 1]
+                    
+                    # Display prediction
+                    if prediction == 1:
+                        result = f"High {target_column_type} (Above Median)"
+                        color = "green"
+                    else:
+                        result = f"Low {target_column_type} (Below Median)"
+                        color = "orange"
+                    
+                    st.markdown(f"<h3 style='color: {color};'>Prediction: {result}</h3>", unsafe_allow_html=True)
+                    
+                    # Display probability
+                    st.metric("Confidence", f"{probability:.2%}")
+                    
+                    # Create a gauge chart for probability
+                    fig = go.Figure(go.Indicator(
+                        mode="gauge+number",
+                        value=probability,
+                        domain={'x': [0, 1], 'y': [0, 1]},
+                        title={'text': f"Probability of High {target_column_type}"},
+                        gauge={
+                            'axis': {'range': [0, 1]},
+                            'bar': {'color': "darkblue"},
+                            'steps': [
+                                {'range': [0, 0.5], 'color': "lightgray"},
+                                {'range': [0.5, 0.7], 'color': "gray"},
+                                {'range': [0.7, 1], 'color': "darkgray"}
+                            ],
+                            'threshold': {
+                                'line': {'color': "red", 'width': 4},
+                                'thickness': 0.75,
+                                'value': 0.5
+                            }
+                        }
+                    ))
+                    
+                    st.plotly_chart(fig)
+                    
+                else:  # Regression
+                    prediction = model.predict(X_sample)[0]
+                    
+                    # Display prediction
+                    st.markdown(f"<h3>Predicted {target_column_type}: {prediction:.2f}</h3>", unsafe_allow_html=True)
+                    
+                    # Add units for clarity
+                    if target_column_type == "Yield":
+                        units = "Tonne/Hectare"
+                    elif target_column_type == "Production":
+                        units = "Tonnes"
+                    else:  # Area
+                        units = "Hectares"
+                    
+                    st.write(f"Units: {units}")
+                    
+                    # Display historical context
+                    historical_data = df[
+                        (df['State'] == pred_state) & 
+                        (df['District'] == pred_district)
+                    ]
+                    
+                    target_cols = [col for col in historical_data.columns if target_column_type in col and selected_prediction_crop in col]
+                    if target_cols:
+                        historical_values = historical_data[target_cols[0]]
+                        historical_values = historical_values[~historical_values.isna()]
+                        
+                        if not historical_values.empty:
+                            avg_value = historical_values.mean()
+                            max_value = historical_values.max()
+                            min_value = historical_values.min()
+                            
+                            col1, col2, col3 = st.columns(3)
+                            col1.metric("Historical Average", f"{avg_value:.2f} {units}")
+                            col2.metric("Historical Max", f"{max_value:.2f} {units}")
+                            col3.metric("Historical Min", f"{min_value:.2f} {units}")
+                            
+                            # Create a gauge chart for comparison
+                            fig = go.Figure(go.Indicator(
+                                mode="gauge+number",
+                                value=prediction,
+                                domain={'x': [0, 1], 'y': [0, 1]},
+                                title={'text': f"Predicted {target_column_type} relative to historical range"},
+                                gauge={
+                                    'axis': {'range': [max(0, min_value * 0.8), max_value * 1.2]},
+                                    'bar': {'color': "darkblue"},
+                                    'steps': [
+                                        {'range': [max(0, min_value * 0.8), min_value], 'color': "lightgray"},
+                                        {'range': [min_value, avg_value], 'color': "gray"},
+                                        {'range': [avg_value, max_value], 'color': "darkgray"},
+                                        {'range': [max_value, max_value * 1.2], 'color': "lightgreen"}
+                                    ],
+                                    'threshold': {
+                                        'line': {'color': "red", 'width': 4},
+                                        'thickness': 0.75,
+                                        'value': avg_value
+                                    }
+                                }
+                            ))
+                            
+                            st.plotly_chart(fig)
+            
+            except Exception as e:
+                st.error(f"Error making prediction: {str(e)}")
                 
     elif page == "Comparative Analysis":
         st.header("Comparative Analysis")
