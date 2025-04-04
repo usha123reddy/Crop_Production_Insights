@@ -1177,6 +1177,5 @@ if df is not None:
         else:
             st.warning("No data available for the selected filters.")
 
-    # Simple footer
+    # Minimal footer
     st.markdown("---")
-    st.markdown("Data Source: Ministry of Agriculture & Farmers Welfare, Government of India")
