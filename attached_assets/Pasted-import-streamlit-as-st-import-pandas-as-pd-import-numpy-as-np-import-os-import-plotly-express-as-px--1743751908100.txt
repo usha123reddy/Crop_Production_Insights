@@ -1,0 +1,607 @@
+import streamlit as st
+import pandas as pd
+import numpy as np
+import os
+import plotly.express as px
+import base64
+from datetime import datetime
+from data_utils import load_data, get_crop_columns, process_data
+from visualization import create_production_chart, create_area_chart, create_yield_chart, create_trend_chart, create_comparison_chart, create_heatmap
+from extended_visualization import create_state_crop_yield_map, create_seasonal_production_analysis, create_yearly_state_ranking
+from insights import generate_insights
+from prediction import predict_best_crops, get_crop_production_history
+
+# Set page configuration
+st.set_page_config(
+    page_title="India Crop Production Analysis",
+    page_icon="🌾",
+    layout="wide"
+)
+
+# CSS for the navigation bar
+st.markdown("""
+<style>
+    .navbar {
+        padding: 10px 0px;
+        background-color: #f5f5f5;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        display: flex;
+        justify-content: space-around;
+        flex-wrap: wrap;
+    }
+    .nav-item {
+        padding: 10px 20px;
+        text-align: center;
+        border-radius: 5px;
+        cursor: pointer;
+        font-weight: bold;
+    }
+    .nav-item:hover {
+        background-color: #e0e0e0;
+    }
+    .nav-item.active {
+        background-color: #4CAF50;
+        color: white;
+    }
+    .filter-container {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 20px;
+        background-color: #f9f9f9;
+        padding: 15px;
+        border-radius: 8px;
+    }
+    .filter-item {
+        flex: 1;
+        min-width: 200px;
+    }
+    .prediction-card {
+        background-color: #f0f8ff;
+        border-radius: 8px;
+        padding: 15px;
+        margin-bottom: 15px;
+        border-left: 5px solid #4CAF50;
+    }
+    .metric-container {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 10px;
+    }
+    .probability-bar {
+        height: 8px;
+        background-color: #e0e0e0;
+        border-radius: 4px;
+        margin-top: 5px;
+    }
+    .probability-fill {
+        height: 100%;
+        background-color: #4CAF50;
+        border-radius: 4px;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+# App title and description
+st.title("📊 India Crop Production Analysis Dashboard")
+st.markdown("""
+This application provides interactive visualizations, predictions, and insights on crop production data across India.
+Explore trends, compare regions, and discover patterns in crop production, area utilization, and yield.
+""")
+
+# Data upload option (small section at the top)
+uploaded_file = st.file_uploader("Upload your CSV file (optional)", type=["csv"])
+
+# Load default data if no file is uploaded
+if uploaded_file is not None:
+    df = load_data(uploaded_file)
+    data_source = "Uploaded data"
+else:
+    # Check if default data exists in the current directory, otherwise load from assets
+    if os.path.exists("crop_production_india.csv"):
+        df = load_data("crop_production_india.csv")
+    else:
+        df = load_data("attached_assets/crop_production_india.csv")
+    data_source = "Default India crop production data"
+
+if df is not None:
+    st.success(f"Data loaded successfully: {data_source}")
+
+    # Get unique values for filtering
+    all_states = sorted(df['State'].unique())
+    all_years = sorted(df['Year'].unique())
+
+    # Create Native Navbar using tabs
+    pages = ['Dashboard', 'Visualization', 'Crop Prediction', 'Comparative Analysis', 'Insights']
+    active_page = st.radio("Navigation", pages, horizontal=True, label_visibility="collapsed")
+
+    # Get unique values for filtering
+    selected_state = st.sidebar.selectbox("Select State", ["All States"] + list(all_states))
+
+    # Get districts based on selected state
+    if selected_state != "All States":
+        districts = sorted(df[df['State'] == selected_state]['District'].unique())
+        selected_district = st.sidebar.selectbox("Select District", ["All Districts"] + list(districts))
+    else:
+        selected_district = "All Districts"
+
+    # For crop prediction page, add specific district selector
+    if active_page == 'Crop Prediction' and selected_state != "All States":
+        state_districts = sorted(df[df['State'] == selected_state]['District'].unique())
+        selected_district = st.selectbox(
+            "Select District for Prediction",
+            state_districts,
+            key="prediction_district"
+        )
+
+    selected_year = "All Years"
+
+    # Set defaults without showing filters
+    filtered_df = df.copy()
+
+    # Get crop column headers
+    crop_columns = get_crop_columns(df)
+    crop_names = sorted(list(set([col.split('')[2] for col in crop_columns if len(col.split('')) > 2])))
+    selected_crop = "All Crops"
+
+    # Process the filtered data for visualization
+    processed_df = process_data(filtered_df, selected_crop)
+
+    # Display the appropriate page based on the active page
+    if active_page == 'Dashboard':
+        st.header("Dashboard Overview")
+
+        # Quick stats in boxes
+        col1, col2, col3 = st.columns(3)
+
+        with col1:
+            st.info(f"*Total States:* {len(all_states)}")
+
+        with col2:
+            total_districts = len(df['District'].unique())
+            st.info(f"*Total Districts:* {total_districts}")
+
+        with col3:
+            total_crops = len(crop_names)
+            st.info(f"*Total Crops:* {total_crops}")
+
+        # Show data preview
+        st.subheader("Data Preview")
+
+        # If data is too large, show warning
+        if len(filtered_df) > 10000:
+            st.warning("Large dataset detected. Showing first 1000 rows.")
+            st.dataframe(filtered_df.head(1000))
+        else:
+            st.dataframe(filtered_df)
+
+        # Display summary statistics
+        st.subheader("Summary Statistics")
+
+        # Get numeric columns for summary
+        numeric_cols = filtered_df.select_dtypes(include=[np.number]).columns.tolist()
+        if numeric_cols:
+            st.dataframe(filtered_df[numeric_cols].describe())
+        else:
+            st.info("No numeric data available for summary statistics.")
+
+    elif active_page == 'Visualization':
+        st.header("Crop Production Visualization")
+
+        # All visualizations in a single view
+        viz_type = st.radio(
+            "Select visualization type:",
+            ["Production Analysis", "Area Analysis", "Yield Analysis", "Trend Analysis", 
+             "Top Crops by Yield in States", "Seasonal Production Distribution", "State Rankings Over Years"],
+            horizontal=True
+        )
+
+        if processed_df is not None and not processed_df.empty:
+            if viz_type == "Production Analysis":
+                st.subheader("Crop Production Analysis")
+                fig = create_production_chart(processed_df, selected_crop, selected_state, selected_district)
+                st.plotly_chart(fig, use_container_width=True)
+
+                st.markdown("""
+                *Visualization Insights:*
+                - This chart shows production trends over years
+                - Each column represents the total production for a specific year
+                - Useful for understanding overall production changes over time
+                """)
+
+            elif viz_type == "Area Analysis":
+                st.subheader("Cultivation Area Analysis")
+                fig = create_area_chart(processed_df, selected_crop, selected_state, selected_district)
+                st.plotly_chart(fig, use_container_width=True)
+
+                st.markdown("""
+                *Visualization Insights:*
+                - This chart shows how cultivation area has changed over time
+                - Indicates expansion or reduction in land used for specific crops
+                - Helps in understanding land allocation patterns
+                """)
+
+            elif viz_type == "Yield Analysis":
+                st.subheader("Crop Yield Analysis")
+                fig = create_yield_chart(processed_df, selected_crop, selected_state, selected_district)
+                st.plotly_chart(fig, use_container_width=True)
+
+                st.markdown("""
+                *Visualization Insights:*
+                - This visualization shows yield efficiency over time
+                - Higher values indicate better productivity per hectare
+                - Helps identify which regions are most efficient at growing specific crops
+                """)
+
+            elif viz_type == "Trend Analysis":
+                st.subheader("Production Trend Analysis")
+                years_to_analyze = st.slider("Select number of years to analyze", 
+                                           min_value=2, 
+                                           max_value=min(10, len(all_years)), 
+                                           value=min(5, len(all_years)))
+                fig = create_trend_chart(processed_df, selected_crop, selected_state, selected_district, years_to_analyze)
+                st.plotly_chart(fig, use_container_width=True)
+
+                st.markdown("""
+                *Visualization Insights:*
+                - This chart analyzes recent production trends with a trend line
+                - Shows the direction and growth rate of production
+                - Useful for forecasting future production levels
+                """)
+
+            elif viz_type == "Top Crops by Yield in States":
+                st.subheader("Top Crops by Yield in Each State")
+
+                # Select season
+                seasons = ["Kharif", "Rabi"]
+                selected_season = st.selectbox("Select growing season:", seasons)
+
+                fig = create_state_crop_yield_map(df, selected_season)
+                st.plotly_chart(fig, use_container_width=True)
+
+                st.markdown("""
+                *Visualization Insights:*
+                - This chart shows which crop has the highest yield in each state during the selected season
+                - Higher yield indicates better crop suitability for that region's growing conditions
+                - Color differences represent different crops, making it easy to identify regional patterns
+                """)
+
+            elif viz_type == "Seasonal Production Distribution":
+                st.subheader("Production Distribution by Growing Season")
+
+                fig = create_seasonal_production_analysis(df)
+                st.plotly_chart(fig, use_container_width=True)
+
+                st.markdown("""
+                *Visualization Insights:*
+                - This pie chart shows how total crop production is distributed across different growing seasons
+                - Larger segments indicate seasons with higher total production
+                - This information is useful for understanding seasonal production patterns and planning
+                """)
+
+            elif viz_type == "State Rankings Over Years":
+                st.subheader("Top Producing States Over Years")
+
+                # Select metric
+                metric_options = ["Production", "Area", "Yield"]
+                selected_metric = st.selectbox("Select metric to rank by:", metric_options)
+
+                fig = create_yearly_state_ranking(df, selected_metric)
+                st.plotly_chart(fig, use_container_width=True)
+
+                st.markdown(f"""
+                *Visualization Insights:*
+                - This chart tracks the top 5 states by {selected_metric.lower()} over the years
+                - Trend lines show how states' rankings change over time
+                - Helps identify consistently high-performing states and emerging agricultural powerhouses
+                """)
+        else:
+            st.info("No data available for the selected filters. Please adjust your selection.")
+
+    elif active_page == 'Crop Prediction':
+        st.header("Crop Recommendation System")
+
+        # Create two columns for state and district selection
+        col1, col2 = st.columns(2)
+
+        with col1:
+            selected_state = st.selectbox("Select State", [""] + list(all_states))
+
+        with col2:
+            if selected_state:
+                districts = sorted(df[df['State'] == selected_state]['District'].unique())
+                selected_district = st.selectbox("Select District", [""] + list(districts))
+            else:
+                selected_district = None
+                st.write("Please select a state first")
+
+        if selected_state and selected_district:
+            st.markdown("---")
+            st.header("🌾 Crop Recommendations")
+            st.subheader(f"Best Crops to Grow in {selected_district}, {selected_state}")
+
+            # Get crop recommendations
+            recommendations = predict_best_crops(df, selected_state, selected_district)
+
+            if recommendations:
+                # Display recommendations in a modern card layout
+                for i, (crop, yield_val, success_prob) in enumerate(recommendations, 1):
+                    with st.container():
+                        st.markdown(f"""
+                        <div style='padding: 20px; border-radius: 10px; background-color: #f0f8ff; margin: 10px 0;
+                                    border-left: 5px solid {"#00ff00" if success_prob > 80 else "#ffff00" if success_prob > 60 else "#ff9900"}'>
+                            <h3 style='margin: 0;'>#{i}: {crop}</h3>
+                            <div style='display: flex; justify-content: space-between; margin-top: 10px;'>
+                                <span>Expected Yield: <b>{yield_val:.2f}</b> tonnes/hectare</span>
+                                <span>Success Rate: <b>{success_prob:.1f}%</b></span>
+                            </div>
+                        </div>
+                        """, unsafe_allow_html=True)
+
+                # Show detailed analysis for selected crop
+                st.markdown("---")
+                st.subheader("Detailed Crop Analysis")
+
+                selected_crop = st.selectbox(
+                    "Select a crop for detailed analysis",
+                    [crop for crop, _, _ in recommendations]
+                )
+
+                if selected_crop:
+                    history = get_crop_production_history(df, selected_state, selected_district, selected_crop)
+
+                    if not history.empty:
+                        # Calculate trend
+                        years = len(history)
+                        if years > 1:
+                            first_prod = history['Total_Production'].iloc[0]
+                            last_prod = history['Total_Production'].iloc[-1]
+                            change = ((last_prod - first_prod) / first_prod) * 100
+
+                            # Display insights
+                            st.markdown(f"""
+                            #### Production Insights for {selected_crop}
+                            - *Historical Span*: {years} years of data
+                            - *Production Trend*: {change:.1f}% {'increase' if change > 0 else 'decrease'} over the period
+                            - *Average Production*: {history['Total_Production'].mean():.2f} tonnes/year
+                            """)
+
+                            # Plot production trend
+                            fig = px.line(
+                                history,
+                                x='Year',
+                                y='Total_Production',
+                                title=f"{selected_crop} Production History",
+                                markers=True
+                            )
+                            st.plotly_chart(fig, use_container_width=True)
+
+                            # Provide recommendations
+                            st.markdown("""
+                            #### Recommendations for Optimal Yield
+                            1. *Soil Management*
+                               - Conduct regular soil testing
+                               - Maintain proper pH levels
+                               - Apply appropriate fertilizers
+
+                            2. *Water Management*
+                               - Implement efficient irrigation systems
+                               - Monitor soil moisture levels
+                               - Plan for water conservation
+
+                            3. *Pest Management*
+                               - Regular crop monitoring
+                               - Implement IPM practices
+                               - Use resistant varieties when available
+
+                            4. *Best Practices*
+                               - Follow recommended planting dates
+                               - Maintain optimal plant spacing
+                               - Practice crop rotation
+                            """)
+                    else:
+                        st.warning("No historical data available for this crop in your region")
+            else:
+                st.warning("Insufficient data to make predictions for this region")
+                st.info("Try selecting a different district with more historical crop data")
+
+        with col1:
+            if not selected_state or selected_state == "All States":
+                st.warning("👉 Please select a specific state to get crop recommendations.")
+            elif not selected_district or selected_district == "All Districts":
+                st.warning("👉 Please select a specific district to get crop recommendations.")
+            else:
+                st.subheader(f"Top Recommended Crops for {selected_district}, {selected_state}")
+
+                # Get crop recommendations
+                top_crops = predict_best_crops(df, selected_state, selected_district)
+
+                if top_crops:
+                    # Display recommendations as cards
+                    for i, (crop, yield_val, success_prob) in enumerate(top_crops):
+                        st.markdown(f"""
+                        <div class="prediction-card">
+                            <h4>#{i+1}: {crop}</h4>
+                            <div class="metric-container">
+                                <span>Average Yield: <b>{yield_val:.2f}</b> tonnes/hectare</span>
+                                <span>Success Probability: <b>{success_prob:.1f}%</b></span>
+                            </div>
+                            <div class="probability-bar">
+                                <div class="probability-fill" style="width:{success_prob}%"></div>
+                            </div>
+                        </div>
+                        """, unsafe_allow_html=True)
+
+                    # Allow user to select a recommended crop for more details
+                    recommended_crop_names = [crop for crop, _, _ in top_crops]
+
+                    st.write("---")
+                    st.subheader("Detailed Crop Analysis")
+
+                    selected_recommended_crop = st.selectbox(
+                        "Select a crop to see detailed production history",
+                        options=recommended_crop_names
+                    )
+
+                    if selected_recommended_crop:
+                        # Show production history for selected crop
+                        production_history = get_crop_production_history(df, selected_state, selected_district, selected_recommended_crop)
+
+                        if not production_history.empty:
+                            st.subheader(f"Production History for {selected_recommended_crop}")
+
+                            # Calculate trend information
+                            years = len(production_history)
+                            if years > 1:
+                                first_year_prod = production_history['Total_Production'].iloc[0]
+                                last_year_prod = production_history['Total_Production'].iloc[-1]
+                                change = last_year_prod - first_year_prod
+                                percent_change = (change / first_year_prod * 100) if first_year_prod > 0 else 0
+
+                                trend_direction = "increasing" if change > 0 else "decreasing"
+                                trend_strength = "strongly" if abs(percent_change) > 30 else "slightly"
+
+                                st.markdown(f"""
+                                *Production Trend Analysis:*
+                                - Historical data spans {years} years
+                                - Production is {trend_strength} {trend_direction} ({percent_change:.1f}%)
+                                - Average annual production: {production_history['Total_Production'].mean():.2f} tonnes
+                                """)
+
+                            fig = px.line(
+                                production_history,
+                                x="Year",
+                                y="Total_Production",
+                                title=f"{selected_recommended_crop} Production in {selected_district}, {selected_state}",
+                                markers=True
+                            )
+                            fig.update_layout(
+                                xaxis_title="Year",
+                                yaxis_title="Production (Tonnes)",
+                                template="plotly_white"
+                            )
+                            st.plotly_chart(fig, use_container_width=True)
+
+                            # Add recommendations based on the trend
+                            st.subheader("Agronomic Considerations")
+                            st.markdown("""
+                            - *Soil Quality*: Ensure soil is tested for nutrient content and pH levels
+                            - *Water Management*: Plan irrigation based on crop water requirements
+                            - *Pest Management*: Implement integrated pest management practices
+                            - *Crop Rotation*: Consider rotating with complementary crops for soil health
+                            """)
+                        else:
+                            st.info(f"No production history available for {selected_recommended_crop} in this region.")
+                else:
+                    st.error("Not enough yield data available for this region to make crop recommendations.")
+                    st.info("Try selecting a different district with more complete data.")
+
+    elif active_page == 'Comparative Analysis':
+        st.header("Comparative Analysis")
+
+        analysis_type = st.radio(
+            "Select analysis type:",
+            ["Region Comparison", "Year Comparison", "Crop Comparison"],
+            horizontal=True
+        )
+
+        if analysis_type == "Region Comparison":
+            st.subheader("Region Comparison")
+
+            if selected_state == "All States":
+                # Compare states
+                compare_states = st.multiselect(
+                    "Select states to compare",
+                    all_states,
+                    default=all_states[:min(5, len(all_states))]
+                )
+
+                if compare_states:
+                    comparison_df = df[df['State'].isin(compare_states)]
+                    if not comparison_df.empty:
+                        fig = create_comparison_chart(comparison_df, 'State', selected_crop, selected_year)
+                        st.plotly_chart(fig, use_container_width=True)
+                    else:
+                        st.info("No data available for the selected states.")
+                else:
+                    st.info("Please select at least one state for comparison.")
+            else:
+                # Compare districts within the selected state
+                state_districts = sorted(df[df['State'] == selected_state]['District'].unique())
+                compare_districts = st.multiselect(
+                    "Select districts to compare",
+                    state_districts,
+                    default=state_districts[:min(5, len(state_districts))]
+                )
+
+                if compare_districts:
+                    comparison_df = df[(df['State'] == selected_state) & (df['District'].isin(compare_districts))]
+                    if not comparison_df.empty:
+                        fig = create_comparison_chart(comparison_df, 'District', selected_crop, selected_year)
+                        st.plotly_chart(fig, use_container_width=True)
+                    else:
+                        st.info("No data available for the selected districts.")
+                else:
+                    st.info("Please select at least one district for comparison.")
+
+        elif analysis_type == "Year Comparison":
+            st.subheader("Year Comparison")
+
+            compare_years = st.multiselect(
+                "Select years to compare",
+                all_years,
+                default=all_years[-min(5, len(all_years)):]
+            )
+
+            if compare_years:
+                comparison_df = filtered_df[filtered_df['Year'].isin(compare_years)]
+                if not comparison_df.empty:
+                    fig = create_comparison_chart(comparison_df, 'Year', selected_crop)
+                    st.plotly_chart(fig, use_container_width=True)
+                else:
+                    st.info("No data available for the selected years.")
+            else:
+                st.info("Please select at least one year for comparison.")
+
+        elif analysis_type == "Crop Comparison":
+            st.subheader("Crop Comparison")
+
+            compare_crops = st.multiselect(
+                "Select crops to compare",
+                crop_names,
+                default=crop_names[:min(5, len(crop_names))]
+            )
+
+            if compare_crops:
+                metric_type = st.radio(
+                    "Select metric to compare:",
+                    ["Production", "Area", "Yield"],
+                    horizontal=True
+                )
+
+                if metric_type:
+                    fig = create_comparison_chart(filtered_df, metric_type, compare_crops, selected_year)
+                    st.plotly_chart(fig, use_container_width=True)
+            else:
+                st.info("Please select at least one crop for comparison.")
+
+
+    elif active_page == 'Insights':
+        st.header("Insights and Key Findings")
+
+        if processed_df is not None and not processed_df.empty:
+            insights = generate_insights(processed_df, selected_crop, selected_state, selected_district, selected_year)
+
+            for insight_category, insight_list in insights.items():
+                st.subheader(insight_category)
+                for insight in insight_list:
+                    st.write(f"• {insight}")
+        else:
+            st.info("Not enough data available to generate insights. Please adjust your selection.")
+
+else:
+    st.error("Failed to load data. Please check your file and try again.")
+    st.info("Make sure your CSV file follows the expected format with columns for State, District, Year, and crop data.")
+
+# End of application

@@ -1,0 +1,174 @@
+import pandas as pd
+import numpy as np
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import roc_curve, auc, accuracy_score
+from sklearn.preprocessing import LabelEncoder
+from sklearn.model_selection import train_test_split
+import matplotlib.pyplot as plt
+
+# --------------------------
+# 1. Yield extraction
+# --------------------------
+def get_crop_yield_data(df, state, district):
+    district_df = df.copy()
+    if state != "All States":
+        district_df = district_df[district_df['State'] == state]
+        if district != "All Districts":
+            district_df = district_df[district_df['District'] == district]
+        else:
+            return {} 
+    else:
+        return {} 
+    
+    yield_cols = [col for col in df.columns if 'Yield' in col]
+    
+    crop_yields = {}
+    for col in yield_cols:
+        parts = col.split('_')
+        if len(parts) > 2:
+            crop_name = '_'.join(parts[2:])
+            if crop_name not in crop_yields:
+                crop_yields[crop_name] = []
+            avg_yield = district_df[col].mean(skipna=True)
+            if not pd.isna(avg_yield) and avg_yield > 0:
+                crop_yields[crop_name].append(avg_yield)
+    
+    avg_crop_yields = {}
+    for crop, yields in crop_yields.items():
+        if yields:
+            avg_yield = np.mean(yields)
+            if not np.isnan(avg_yield) and avg_yield > 0:
+                avg_crop_yields[crop] = avg_yield
+    
+    return avg_crop_yields
+
+# --------------------------
+# 2. Best crop prediction
+# --------------------------
+def predict_best_crops(df, state, district, top_n=5):
+    if not state or state == "All States" or not district or district == "All Districts":
+        return []
+        
+    crop_yields = get_crop_yield_data(df, state, district)
+    if not crop_yields:
+        return []
+    
+    sorted_crops = sorted(crop_yields.items(), key=lambda x: x[1], reverse=True)
+    
+    if sorted_crops:
+        max_yield = sorted_crops[0][1]
+        min_yield = min(y for _, y in sorted_crops)
+        yield_range = max_yield - min_yield
+        recommendations = []
+        for crop, yield_val in sorted_crops[:top_n]:
+            if yield_range > 0:
+                success_prob = ((yield_val - min_yield) / yield_range) * 100
+            else:
+                success_prob = 100 if yield_val > 0 else 0
+            recommendations.append((crop, yield_val, success_prob))
+        return recommendations
+    
+    return []
+
+# --------------------------
+# 3. Crop production history
+# --------------------------
+def get_crop_production_history(df, state, district, crop):
+    if state != "All States":
+        filtered_df = df[df['State'] == state]
+        if district != "All Districts":
+            filtered_df = filtered_df[filtered_df['District'] == district]
+    else:
+        return pd.DataFrame()
+    
+    prod_cols = [col for col in df.columns if 'Production' in col and crop in col]
+    if not prod_cols:
+        return pd.DataFrame()
+    
+    history_df = filtered_df[['Year'] + prod_cols].copy()
+    history_df['Total_Production'] = history_df[prod_cols].sum(axis=1, skipna=True)
+    history_df = history_df[['Year', 'Total_Production']]
+    
+    yearly_production = history_df.groupby('Year')['Total_Production'].sum().reset_index()
+    return yearly_production
+
+# --------------------------
+# 4. Prepare classification data (Yield > threshold → Label 1)
+# --------------------------
+def prepare_classification_data(df, threshold=2000):
+    data = []
+    yield_cols = [col for col in df.columns if 'Yield' in col]
+
+    for col in yield_cols:
+        parts = col.split('_')
+        if len(parts) >= 3:
+            season = parts[1]
+            crop = '_'.join(parts[2:])
+            area_col = f"Area_{season}_{crop}"
+            prod_col = f"Production_{season}_{crop}"
+            if area_col in df.columns and prod_col in df.columns:
+                subset = df[['State', 'District', 'Year', area_col, prod_col]].copy()
+                subset = subset.dropna()
+                if not subset.empty:
+                    subset['Yield'] = subset[prod_col] / subset[area_col]
+                    subset['Crop'] = crop
+                    subset['Season'] = season
+                    subset['Label'] = (subset['Yield'] > threshold).astype(int)
+                    data.append(subset)
+
+    if data:
+        return pd.concat(data, ignore_index=True)
+    else:
+        return pd.DataFrame()
+
+# --------------------------
+# 5. Train Random Forest + Plot ROC
+# --------------------------
+def train_and_plot_roc(df):
+    data = prepare_classification_data(df)
+    if data.empty:
+        print("No suitable data for training.")
+        return
+
+    le_crop, le_season = LabelEncoder(), LabelEncoder()
+
+    X = pd.DataFrame({
+        'Crop': le_crop.fit_transform(data['Crop']),
+        'Season': le_season.fit_transform(data['Season']),
+        'Year': data['Year']
+    })
+
+    y = data['Label']
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=42)
+
+    model = RandomForestClassifier(n_estimators=100, random_state=42)
+    model.fit(X_train, y_train)
+
+    # Predictions & Accuracy
+    y_pred = model.predict(X_test)
+    accuracy = accuracy_score(y_test, y_pred)
+    print(f"Model Accuracy: {accuracy:.2f}")
+
+    # Check if y_test has both classes
+    unique_classes = np.unique(y_test)
+    if len(unique_classes) < 2:
+        print(f"Cannot plot ROC Curve - y_test contains only one class: {unique_classes}")
+        return
+
+    # ROC Curve Calculation
+    y_proba = model.predict_proba(X_test)[:, 1]  # Ensure we take positive class probabilities
+    fpr, tpr, _ = roc_curve(y_test, y_proba)
+    roc_auc = auc(fpr, tpr)
+
+    # Plot ROC Curve
+    plt.figure(figsize=(7, 5))
+    plt.plot(fpr, tpr, color='green', lw=2, label=f"ROC Curve (AUC = {roc_auc:.2f})")
+    plt.plot([0, 1], [0, 1], color='red', lw=1, linestyle='--')
+    plt.xlabel('False Positive Rate')
+    plt.ylabel('True Positive Rate')
+    plt.title(f'ROC Curve - Crop Suitability Classifier\nAccuracy: {accuracy:.2f}')
+    plt.legend(loc="lower right")
+    plt.grid(True)
+    plt.tight_layout()
+    
+    plt.show()  # Ensure plot displays  please add roc curve for this tis code is not showing roc curve
