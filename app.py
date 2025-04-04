@@ -1177,19 +1177,6 @@ if df is not None:
         else:
             st.warning("No data available for the selected filters.")
 
-    # Footer
+    # Simple footer
     st.markdown("---")
-    st.markdown("### About this Dashboard")
-    
-    # Create two columns for the footer
-    col1, col2 = st.columns(2)
-    
-    with col1:
-        st.write("This dashboard provides comprehensive analysis of Indian agricultural data. Use the tabs above to explore different aspects of crop production, area under cultivation, and yields across states and districts.")
-    
-    with col2:
-        # Display a footer image from attached assets
-        footer_img = "attached_assets/WhatsApp Image 2025-04-03 at 17.17.59_0d09ca21_1743750119676.jpg"
-        st.image(footer_img, caption="Indian Agricultural Landscape", use_container_width=True)
-    
-    st.markdown("Developed with Streamlit • Data Source: Ministry of Agriculture & Farmers Welfare, Government of India")
+    st.markdown("Data Source: Ministry of Agriculture & Farmers Welfare, Government of India")
