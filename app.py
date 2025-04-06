@@ -481,6 +481,155 @@ if df is not None:
             )
             st.plotly_chart(fig, use_container_width=True)
             
+        elif viz_type == "Seasonal Production Distribution":
+            st.subheader("Seasonal Production Distribution")
+            
+            # Create a visualization showing production distribution across different seasons
+            # Filter columns for Kharif and Rabi seasons
+            kharif_cols = [col for col in df.columns if 'Production' in col and 'Kharif' in col]
+            rabi_cols = [col for col in df.columns if 'Production' in col and 'Rabi' in col]
+            
+            # Create selection for crop type
+            available_crops = []
+            for col in kharif_cols + rabi_cols:
+                parts = col.split('_')
+                if len(parts) > 2:
+                    crop = '_'.join(parts[2:])
+                    available_crops.append(crop)
+            
+            available_crops = sorted(list(set(available_crops)))
+            
+            if available_crops:
+                # State selection for the visualization
+                selected_state = st.selectbox(
+                    "Select a state for seasonal analysis:",
+                    options=["All States"] + sorted(df['State'].unique().tolist())
+                )
+                
+                # Crop selection
+                selected_crop = st.selectbox(
+                    "Select a crop:",
+                    options=available_crops
+                )
+                
+                # Filter data based on selection
+                state_filter = df['State'] == selected_state if selected_state != "All States" else pd.Series([True] * len(df))
+                filtered_data = df[state_filter]
+                
+                if not filtered_data.empty:
+                    # Look for the production columns for this crop in both seasons
+                    kharif_col = next((col for col in kharif_cols if selected_crop in col), None)
+                    rabi_col = next((col for col in rabi_cols if selected_crop in col), None)
+                    
+                    # Get production data by year for both seasons
+                    yearly_data = pd.DataFrame()
+                    yearly_data['Year'] = sorted(filtered_data['Year'].unique())
+                    
+                    if kharif_col:
+                        kharif_data = filtered_data.groupby('Year')[kharif_col].sum().reset_index()
+                        kharif_data = kharif_data.rename(columns={kharif_col: 'Kharif'})
+                        yearly_data = yearly_data.merge(kharif_data, on='Year', how='left')
+                    else:
+                        yearly_data['Kharif'] = 0
+                        
+                    if rabi_col:
+                        rabi_data = filtered_data.groupby('Year')[rabi_col].sum().reset_index()
+                        rabi_data = rabi_data.rename(columns={rabi_col: 'Rabi'})
+                        yearly_data = yearly_data.merge(rabi_data, on='Year', how='left')
+                    else:
+                        yearly_data['Rabi'] = 0
+                    
+                    # Fill missing values with zeros
+                    yearly_data = yearly_data.fillna(0)
+                    
+                    # Create a grouped bar chart comparing seasons
+                    fig = go.Figure()
+                    
+                    if kharif_col:
+                        fig.add_trace(go.Bar(
+                            x=yearly_data['Year'],
+                            y=yearly_data['Kharif'],
+                            name='Kharif Season',
+                            marker_color='#FF9F1C'
+                        ))
+                    
+                    if rabi_col:
+                        fig.add_trace(go.Bar(
+                            x=yearly_data['Year'],
+                            y=yearly_data['Rabi'],
+                            name='Rabi Season',
+                            marker_color='#2EC4B6'
+                        ))
+                    
+                    # Update layout
+                    fig.update_layout(
+                        title=f"Seasonal Production of {selected_crop} in {selected_state if selected_state != 'All States' else 'India'}",
+                        xaxis_title='Year',
+                        yaxis_title='Production (Tonnes)',
+                        barmode='group',
+                        hovermode='x unified',
+                        template='plotly_white'
+                    )
+                    
+                    st.plotly_chart(fig, use_container_width=True)
+                    
+                    # Add seasonal analysis insights
+                    st.subheader("Seasonal Analysis Insights")
+                    
+                    # Calculate some basic statistics
+                    kharif_mean = yearly_data['Kharif'].mean()
+                    rabi_mean = yearly_data['Rabi'].mean()
+                    
+                    total_kharif = yearly_data['Kharif'].sum()
+                    total_rabi = yearly_data['Rabi'].sum()
+                    
+                    dominant_season = "Kharif" if total_kharif > total_rabi else "Rabi"
+                    
+                    # Create two columns for displaying seasonal insights
+                    col1, col2 = st.columns(2)
+                    
+                    with col1:
+                        st.markdown(
+                            f"""
+                            <div style="background-color: #f5f8ff; border-radius: 5px; padding: 15px; height: 100%;">
+                                <h4 style="color: #FF9F1C; margin-top: 0;">Kharif Season</h4>
+                                <p><b>Average Production:</b> {kharif_mean:,.2f} tonnes</p>
+                                <p><b>Total Production:</b> {total_kharif:,.2f} tonnes</p>
+                                <p><b>Contribution:</b> {(total_kharif / (total_kharif + total_rabi) * 100) if (total_kharif + total_rabi) > 0 else 0:,.1f}%</p>
+                            </div>
+                            """,
+                            unsafe_allow_html=True
+                        )
+                    
+                    with col2:
+                        st.markdown(
+                            f"""
+                            <div style="background-color: #f5f8ff; border-radius: 5px; padding: 15px; height: 100%;">
+                                <h4 style="color: #2EC4B6; margin-top: 0;">Rabi Season</h4>
+                                <p><b>Average Production:</b> {rabi_mean:,.2f} tonnes</p>
+                                <p><b>Total Production:</b> {total_rabi:,.2f} tonnes</p>
+                                <p><b>Contribution:</b> {(total_rabi / (total_kharif + total_rabi) * 100) if (total_kharif + total_rabi) > 0 else 0:,.1f}%</p>
+                            </div>
+                            """,
+                            unsafe_allow_html=True
+                        )
+                    
+                    st.markdown(
+                        f"""
+                        <div style="background-color: #F8F9FA; border-radius: 5px; padding: 15px; margin-top: 15px;">
+                            <h4 style="margin-top: 0;">Key Findings</h4>
+                            <p>• <b>{dominant_season} season</b> is dominant for {selected_crop} cultivation in {selected_state if selected_state != 'All States' else 'India'}.</p>
+                            <p>• The average ratio of Kharif to Rabi production is {total_kharif / total_rabi if total_rabi > 0 else 'N/A' if total_rabi == 0 else 'infinite'}.</p>
+                            <p>• Weather patterns significantly influence seasonal yields, with {dominant_season} season showing better adaptability for this crop.</p>
+                        </div>
+                        """,
+                        unsafe_allow_html=True
+                    )
+                else:
+                    st.warning(f"No data available for {selected_state if selected_state != 'All States' else 'All States'}")
+            else:
+                st.error("No seasonal crop data available.")
+                
         elif viz_type == "State Rankings Over Years":
             st.subheader("Top Producing States Over Years")
             
