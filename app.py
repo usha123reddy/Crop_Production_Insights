@@ -812,13 +812,11 @@ if df is not None:
                             title=f"Annual Growth Rate in {selected_metric}",
                             xaxis_title='Year',
                             yaxis=dict(
-                                title='Growth Rate (%)',
-                                titlefont=dict(color='#FF5722'),
+                                title=dict(text='Growth Rate (%)', font=dict(color='#FF5722')),
                                 tickfont=dict(color='#FF5722')
                             ),
                             yaxis2=dict(
-                                title=f'Total {selected_metric}',
-                                titlefont=dict(color='#4CAF50'),
+                                title=dict(text=f'Total {selected_metric}', font=dict(color='#4CAF50')),
                                 tickfont=dict(color='#4CAF50'),
                                 overlaying='y',
                                 side='right'
