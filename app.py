@@ -706,6 +706,330 @@ if df is not None:
                     color_discrete_sequence=['#6495ED']
                 )
                 st.plotly_chart(fig, use_container_width=True)
+                
+        elif comparison_type == "Year Comparison":
+            st.subheader("Year Comparison")
+            
+            # Year selection
+            selected_years = st.multiselect(
+                "Select years to compare",
+                options=sorted(df['Year'].unique()),
+                default=sorted(df['Year'].unique())[-5:] if len(df['Year'].unique()) >= 5 else sorted(df['Year'].unique())
+            )
+            
+            if selected_years:
+                # Create state filter
+                selected_state = st.selectbox(
+                    "Select a state for year comparison:",
+                    options=["All States"] + sorted(df['State'].unique().tolist())
+                )
+                
+                # Create a metric selection for comparison
+                selected_metric = st.selectbox(
+                    "Select metric for comparison:",
+                    options=["Production", "Area", "Yield"]
+                )
+                
+                # Filter data based on selection
+                state_filter = df['State'] == selected_state if selected_state != "All States" else pd.Series([True] * len(df))
+                filtered_data = df[state_filter & df['Year'].isin(selected_years)]
+                
+                if not filtered_data.empty:
+                    # Find the relevant columns for the selected metric
+                    metric_cols = [col for col in filtered_data.columns if selected_metric in col]
+                    
+                    if metric_cols:
+                        # Aggregate data by year
+                        yearly_data = filtered_data.groupby('Year')[metric_cols].sum().reset_index()
+                        yearly_data['Total'] = yearly_data[metric_cols].sum(axis=1)
+                        
+                        # Create a bar chart comparing years
+                        fig = px.bar(
+                            yearly_data,
+                            x='Year',
+                            y='Total',
+                            title=f"Year Comparison - Total {selected_metric} in {selected_state if selected_state != 'All States' else 'All States'}",
+                            color_discrete_sequence=['#4CAF50']
+                        )
+                        
+                        fig.update_layout(
+                            xaxis_title='Year',
+                            yaxis_title=f'Total {selected_metric} ({("Tonnes" if selected_metric == "Production" else "Hectares" if selected_metric == "Area" else "Tonnes/Hectare")})',
+                            hovermode='x unified'
+                        )
+                        
+                        st.plotly_chart(fig, use_container_width=True)
+                        
+                        # Add annual growth analysis
+                        st.subheader("Annual Growth Analysis")
+                        
+                        # Calculate year-over-year growth
+                        yearly_data['Year'] = yearly_data['Year'].astype(str)  # Convert Year to string for display
+                        yearly_data = yearly_data.sort_values('Year')
+                        yearly_data['Previous Year'] = yearly_data['Total'].shift(1)
+                        yearly_data['Growth'] = (yearly_data['Total'] - yearly_data['Previous Year']) / yearly_data['Previous Year'] * 100
+                        yearly_data['Growth'] = yearly_data['Growth'].fillna(0)
+                        
+                        # Create a growth chart
+                        fig = go.Figure()
+                        
+                        # Add a line chart for growth percentage
+                        fig.add_trace(go.Scatter(
+                            x=yearly_data['Year'],
+                            y=yearly_data['Growth'],
+                            mode='lines+markers',
+                            name='Growth Rate (%)',
+                            line=dict(color='#FF5722', width=3),
+                            marker=dict(size=8, color='#FF5722')
+                        ))
+                        
+                        # Add a bar chart for total value
+                        fig.add_trace(go.Bar(
+                            x=yearly_data['Year'],
+                            y=yearly_data['Total'],
+                            name=f'Total {selected_metric}',
+                            marker_color='rgba(76, 175, 80, 0.5)',
+                            opacity=0.7,
+                            yaxis='y2'
+                        ))
+                        
+                        # Add zero line for growth rate
+                        fig.add_shape(
+                            type="line",
+                            x0=yearly_data['Year'].iloc[0],
+                            y0=0,
+                            x1=yearly_data['Year'].iloc[-1],
+                            y1=0,
+                            line=dict(
+                                color="rgba(0, 0, 0, 0.5)",
+                                width=1,
+                                dash="dot",
+                            )
+                        )
+                        
+                        # Update layout with dual y-axes
+                        fig.update_layout(
+                            title=f"Annual Growth Rate in {selected_metric}",
+                            xaxis_title='Year',
+                            yaxis=dict(
+                                title='Growth Rate (%)',
+                                titlefont=dict(color='#FF5722'),
+                                tickfont=dict(color='#FF5722')
+                            ),
+                            yaxis2=dict(
+                                title=f'Total {selected_metric}',
+                                titlefont=dict(color='#4CAF50'),
+                                tickfont=dict(color='#4CAF50'),
+                                overlaying='y',
+                                side='right'
+                            ),
+                            legend=dict(
+                                orientation="h",
+                                yanchor="bottom",
+                                y=1.02,
+                                xanchor="right",
+                                x=1
+                            ),
+                            height=500,
+                            hovermode='x unified'
+                        )
+                        
+                        st.plotly_chart(fig, use_container_width=True)
+                        
+                        # Add insights about the growth
+                        avg_growth = yearly_data['Growth'].mean()
+                        total_growth = ((yearly_data['Total'].iloc[-1] / yearly_data['Total'].iloc[0]) - 1) * 100 if len(yearly_data) > 1 and yearly_data['Total'].iloc[0] > 0 else 0
+                        max_growth_year = yearly_data.loc[yearly_data['Growth'].idxmax()]
+                        min_growth_year = yearly_data.loc[yearly_data['Growth'].idxmin()]
+                        
+                        st.markdown(
+                            f"""
+                            <div style="background-color: #f8f9fa; border-radius: 5px; padding: 15px; margin-top: 15px;">
+                                <h4 style="margin-top: 0;">Growth Insights</h4>
+                                <p>• Average annual growth rate: <span style="color: {'green' if avg_growth >= 0 else 'red'}"><b>{avg_growth:.2f}%</b></span></p>
+                                <p>• Total growth over the period: <span style="color: {'green' if total_growth >= 0 else 'red'}"><b>{total_growth:.2f}%</b></span></p>
+                                <p>• Highest growth in {max_growth_year['Year']}: <span style="color: green"><b>{max_growth_year['Growth']:.2f}%</b></span></p>
+                                <p>• Lowest growth in {min_growth_year['Year']}: <span style="color: {'green' if min_growth_year['Growth'] >= 0 else 'red'}"><b>{min_growth_year['Growth']:.2f}%</b></span></p>
+                            </div>
+                            """,
+                            unsafe_allow_html=True
+                        )
+                    else:
+                        st.warning(f"No {selected_metric} data available for the selected filter.")
+                else:
+                    st.warning(f"No data available for {selected_state if selected_state != 'All States' else 'All States'} in the selected years.")
+            else:
+                st.warning("Please select at least one year to compare.")
+                
+        elif comparison_type == "Crop Comparison":
+            st.subheader("Crop Comparison")
+            
+            # Create state and district filters
+            col1, col2 = st.columns(2)
+            with col1:
+                selected_state = st.selectbox(
+                    "Select state:",
+                    options=["All States"] + sorted(df['State'].unique().tolist())
+                )
+            
+            with col2:
+                if selected_state != "All States":
+                    available_districts = sorted(df[df['State'] == selected_state]['District'].unique())
+                    selected_district = st.selectbox(
+                        "Select district:",
+                        options=["All Districts"] + available_districts
+                    )
+                else:
+                    selected_district = "All Districts"
+            
+            # Filter data based on selection
+            state_filter = df['State'] == selected_state if selected_state != "All States" else pd.Series([True] * len(df))
+            district_filter = df['District'] == selected_district if selected_district != "All Districts" else pd.Series([True] * len(df))
+            filtered_data = df[state_filter & district_filter]
+            
+            if not filtered_data.empty:
+                # Create a year selection for the comparison
+                selected_year = st.selectbox(
+                    "Select year for comparison:",
+                    options=sorted(filtered_data['Year'].unique(), reverse=True)
+                )
+                
+                # Create metric selection
+                selected_metric = st.selectbox(
+                    "Select metric for comparison:",
+                    options=["Production", "Area", "Yield"]
+                )
+                
+                # Filter data for the selected year
+                year_data = filtered_data[filtered_data['Year'] == selected_year]
+                
+                if not year_data.empty:
+                    # Find all crop columns for the selected metric
+                    crop_cols = [col for col in year_data.columns if selected_metric in col]
+                    
+                    if crop_cols:
+                        # Process the crop names from column names
+                        crop_data = []
+                        for col in crop_cols:
+                            parts = col.split('_')
+                            if len(parts) > 2:
+                                crop_name = '_'.join(parts[2:])
+                                crop_value = year_data[col].sum()
+                                if crop_value > 0:  # Only include crops with values > 0
+                                    crop_data.append({
+                                        'Crop': crop_name,
+                                        'Value': crop_value
+                                    })
+                        
+                        if crop_data:
+                            # Create DataFrame and sort by value
+                            crop_df = pd.DataFrame(crop_data)
+                            crop_df = crop_df.sort_values('Value', ascending=False)
+                            
+                            # Limit to top 10 crops for better visualization
+                            top_n = min(10, len(crop_df))
+                            top_crops = crop_df.head(top_n)
+                            
+                            # Create a bar chart
+                            fig = px.bar(
+                                top_crops,
+                                x='Crop',
+                                y='Value',
+                                title=f"Top {top_n} Crops by {selected_metric} in {selected_state if selected_state != 'All States' else 'India'} ({selected_year})",
+                                color='Value',
+                                color_continuous_scale='Viridis',
+                                labels={
+                                    'Value': f"{selected_metric} ({('Tonnes' if selected_metric == 'Production' else 'Hectares' if selected_metric == 'Area' else 'Tonnes/Hectare')})",
+                                    'Crop': 'Crop'
+                                }
+                            )
+                            
+                            fig.update_layout(
+                                xaxis_title='Crop',
+                                xaxis_tickangle=-45,
+                                height=500,
+                                coloraxis_showscale=False
+                            )
+                            
+                            st.plotly_chart(fig, use_container_width=True)
+                            
+                            # Calculate and display crop distribution
+                            top_crops_sum = top_crops['Value'].sum()
+                            total_sum = crop_df['Value'].sum()
+                            others_value = total_sum - top_crops_sum
+                            
+                            # Create pie chart for crop distribution
+                            labels = list(top_crops['Crop'])
+                            values = list(top_crops['Value'])
+                            
+                            if others_value > 0 and len(crop_df) > top_n:
+                                labels.append('Others')
+                                values.append(others_value)
+                            
+                            fig = go.Figure(data=[go.Pie(
+                                labels=labels,
+                                values=values,
+                                hole=.4,
+                                textinfo='label+percent',
+                                insidetextorientation='radial'
+                            )])
+                            
+                            fig.update_layout(
+                                title=f"Crop Distribution by {selected_metric} ({selected_year})",
+                                height=500
+                            )
+                            
+                            st.plotly_chart(fig, use_container_width=True)
+                            
+                            # Show detailed crop stats
+                            st.subheader("Detailed Crop Statistics")
+                            
+                            stats = {
+                                'Total Crops': len(crop_df),
+                                'Total Value': total_sum,
+                                'Average Value': crop_df['Value'].mean(),
+                                'Highest Value Crop': crop_df.iloc[0]['Crop'],
+                                'Highest Value': crop_df.iloc[0]['Value'],
+                                'Lowest Value Crop': crop_df.iloc[-1]['Crop'],
+                                'Lowest Value': crop_df.iloc[-1]['Value'],
+                            }
+                            
+                            # Create two columns for the stats
+                            col1, col2 = st.columns(2)
+                            
+                            with col1:
+                                st.markdown(
+                                    f"""
+                                    <div style="background-color: #f5f8ff; border-radius: 5px; padding: 15px; height: 100%;">
+                                        <h4 style="margin-top: 0;">Overview</h4>
+                                        <p><b>Total Unique Crops:</b> {stats['Total Crops']}</p>
+                                        <p><b>Total {selected_metric}:</b> {stats['Total Value']:,.2f}</p>
+                                        <p><b>Average per Crop:</b> {stats['Average Value']:,.2f}</p>
+                                    </div>
+                                    """,
+                                    unsafe_allow_html=True
+                                )
+                            
+                            with col2:
+                                st.markdown(
+                                    f"""
+                                    <div style="background-color: #f5f8ff; border-radius: 5px; padding: 15px; height: 100%;">
+                                        <h4 style="margin-top: 0;">Top and Bottom Crops</h4>
+                                        <p><b>Top Crop:</b> {stats['Highest Value Crop']} ({stats['Highest Value']:,.2f})</p>
+                                        <p><b>Bottom Crop:</b> {stats['Lowest Value Crop']} ({stats['Lowest Value']:,.2f})</p>
+                                        <p><b>Ratio (Top/Bottom):</b> {stats['Highest Value']/stats['Lowest Value']:,.2f}x</p>
+                                    </div>
+                                    """,
+                                    unsafe_allow_html=True
+                                )
+                        else:
+                            st.warning(f"No crop data available for {selected_metric} in the selected region and year.")
+                    else:
+                        st.warning(f"No {selected_metric} data available for the selected filter.")
+                else:
+                    st.warning(f"No data available for {selected_year} in the selected region.")
+            else:
+                st.warning(f"No data available for the selected region.")
             
     elif page == "Insights":
         st.header("Insights and Key Findings")
