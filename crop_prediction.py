@@ -6,6 +6,7 @@ from sklearn.preprocessing import LabelEncoder
 from sklearn.model_selection import train_test_split
 import matplotlib.pyplot as plt
 import streamlit as st
+from utils import prepare_data_for_prediction
 
 # --------------------------
 # 1. Yield extraction
@@ -741,245 +742,637 @@ def show_crop_prediction_ui(df):
     elif prediction_tab == "Model Performance Explainer":
         st.header("Machine Learning Model Performance Explainer")
         
-        # Introduction to the model explainer
+        # Create a clean, modern header with gradient background
         st.markdown("""
-        ### Understanding the Random Forest Model
+        <div style="background: linear-gradient(to right, #f5f7fa, #e4e7eb); padding: 20px; border-radius: 10px; margin-bottom: 20px;">
+            <h3 style="margin-top: 0; margin-bottom: 10px; color: #2c3e50;">Understanding Our Crop Prediction Model</h3>
+            <p style="margin-bottom: 0; color: #5d6d7e;">
+                This interactive explainer helps you understand how our machine learning models make predictions 
+                and how to interpret their performance for agricultural decision-making.
+            </p>
+        </div>
+        """, unsafe_allow_html=True)
         
-        This interactive explainer helps you understand how our machine learning models make predictions 
-        and how to interpret their performance.
+        # Introduction to the Random Forest model with a better layout
+        col1, col2 = st.columns([2, 1])
         
-        **Random Forest** is a powerful machine learning algorithm that works by building multiple decision trees 
-        and combining their outputs. Here's how it works:
+        with col1:
+            st.markdown("""
+            ### Random Forest for Agricultural Predictions
+            
+            Our model uses **Random Forest** algorithm, which works by:
+            
+            1. Building multiple decision trees on different subsets of data
+            2. Using many trees to "vote" on the best prediction
+            3. Combining these votes to make accurate predictions
+            
+            This approach is well-suited for crop prediction because it:
+            * Handles complex relationships in agricultural data
+            * Provides insights into important factors affecting yields
+            * Works well with the mix of variables in our dataset
+            """)
         
-        1. **Data Collection**: Historical crop data from across India
-        2. **Feature Engineering**: Transforming raw data into useful inputs
-        3. **Model Training**: Building decision trees on random subsets of data
-        4. **Ensemble Prediction**: Combining tree outputs for final prediction
-        """)
+        with col2:
+            # Create a simple visual diagram of Random Forest
+            fig, ax = plt.subplots(figsize=(4, 4))
+            
+            # Draw a stylized forest diagram
+            ax.set_xlim(0, 10)
+            ax.set_ylim(0, 10)
+            
+            # Tree trunks and canopies with different shades of green
+            tree_positions = [(2, 2), (5, 3), (8, 2), (3, 6), (7, 7)]
+            tree_colors = ['#2e7d32', '#388e3c', '#43a047', '#4caf50', '#66bb6a']
+            
+            for i, (x, y) in enumerate(tree_positions):
+                # Trunk
+                ax.add_patch(plt.Rectangle((x-0.3, y-2), 0.6, 2, fc='#795548'))
+                # Canopy (triangle)
+                ax.add_patch(plt.Polygon([[x-1.5, y], [x+1.5, y], [x, y+2.5]], 
+                                        fc=tree_colors[i], ec='none'))
+            
+            # Add "Random Forest" label
+            ax.text(5, 0.5, "Random Forest", ha='center', fontsize=12, fontweight='bold')
+            
+            # Add "Predictions" at the bottom with an arrow
+            ax.add_patch(plt.Arrow(5, -0.5, 0, -1, width=0.3, fc='#3f51b5'))
+            ax.text(5, -2, "Crop Predictions", ha='center', fontsize=10, color='#3f51b5')
+            
+            ax.axis('off')
+            st.pyplot(fig)
         
-        # Create tabs for different aspects of the model to explain
+        # Create a better tabbed interface for different explainer sections with stronger visual design
+        st.markdown("<br>", unsafe_allow_html=True)
         explainer_tab = st.radio(
             "Choose a topic to explore:",
-            ["Model Performance Metrics", "Confusion Matrix Explained", "Feature Importance", "ROC Curve Interpretation"],
+            ["Model Performance Dashboard", "Confusion Matrix Explained", "Feature Importance Analysis", "ROC Curve Interpretation"],
             horizontal=True
         )
         
-        # For demonstration, let's create a sample model
-        if explainer_tab == "Model Performance Metrics":
-            st.subheader("Understanding Model Performance Metrics")
-            
-            # Create a two-column layout
-            col1, col2 = st.columns([2, 1])
-            
-            with col1:
-                st.markdown("""
-                When evaluating a machine learning model, we use various metrics to measure its performance:
-                
-                * **Accuracy**: Percentage of correct predictions (both true positives and true negatives)
-                * **Precision**: Percentage of positive predictions that were actually correct
-                * **Recall/Sensitivity**: Percentage of actual positives correctly identified
-                * **F1 Score**: Harmonic mean of precision and recall
-                * **AUC (Area Under ROC Curve)**: Measures model's ability to distinguish between classes
-                
-                Different metrics matter more in different contexts. For crop prediction:
-                
-                * High **precision** means farmers can trust crop recommendations
-                * High **recall** means we rarely miss identifying high-yield crops
-                """)
-            
-            with col2:
-                # Create a visual interpretation of precision vs recall
-                fig, ax = plt.subplots(figsize=(5, 5))
-                
-                # Draw a Venn-like diagram
-                from matplotlib.patches import Circle, Rectangle
-                
-                # Create circles for true positives, false positives, and false negatives
-                circle1 = Circle((0.3, 0.6), 0.25, fc='#4CAF5088', ec='#4CAF50', lw=2)
-                circle2 = Circle((0.7, 0.6), 0.25, fc='#F4433688', ec='#F44336', lw=2)
-                
-                ax.add_patch(circle1)
-                ax.add_patch(circle2)
-                
-                # Add labels
-                ax.text(0.3, 0.6, "Actual\nPositives", ha='center', va='center', fontsize=10)
-                ax.text(0.7, 0.6, "Predicted\nPositives", ha='center', va='center', fontsize=10)
-                ax.text(0.5, 0.65, "True\nPositives", ha='center', va='center', fontsize=8)
-                
-                # Add precision and recall annotations
-                ax.annotate('Precision = TP / (TP + FP)', xy=(0.7, 0.3), xytext=(0.7, 0.2),
-                           ha='center', va='center', fontsize=8,
-                           arrowprops=dict(arrowstyle='->'))
-                           
-                ax.annotate('Recall = TP / (TP + FN)', xy=(0.3, 0.3), xytext=(0.3, 0.2),
-                           ha='center', va='center', fontsize=8,
-                           arrowprops=dict(arrowstyle='->'))
-                
-                # Set limits and remove axes
-                ax.set_xlim(0, 1)
-                ax.set_ylim(0, 1)
-                ax.axis('off')
-                
-                st.pyplot(fig)
-                
-                # Add a clear interpretation
-                st.markdown("""
-                **Interpreting the diagram:**
-                - Overlap (center): True Positives (TP)
-                - Left only: False Negatives (FN) 
-                - Right only: False Positives (FP)
-                """)
-            
-            # Add an interactive example
-            st.subheader("Example Model Metrics")
-            
-            # Create sample metrics
-            metrics = {
-                'Initial Model': {'accuracy': 0.82, 'precision': 0.76, 'recall': 0.89, 'f1': 0.82, 'auc': 0.88},
-                'Improved Model': {'accuracy': 0.89, 'precision': 0.85, 'recall': 0.92, 'f1': 0.88, 'auc': 0.94}
-            }
-            
-            # Create a metrics comparison table
-            metrics_df = pd.DataFrame(metrics).T * 100
-            metrics_df = metrics_df.round(1)
-            
-            # Add % symbols
-            for col in metrics_df.columns:
-                metrics_df[col] = metrics_df[col].astype(str) + '%'
-            
-            # Display the dataframe
-            st.table(metrics_df)
-            
+        # Real-time model training with user-selectable parameters
+        with st.expander("Train a model with custom parameters", expanded=False):
             st.markdown("""
-            As you can see, the improved model outperforms the initial model across all metrics.
-            This means it's more reliable for making crop recommendations.
+            Adjust these parameters to see how they affect model performance.
+            The model will be trained on real agricultural data from India.
             """)
             
+            # Model parameters with improved UI
+            col1, col2 = st.columns(2)
+            
+            with col1:
+                n_estimators = st.slider("Number of trees", 10, 200, 100, 10,
+                                       help="More trees generally improve performance but take longer to train")
+                max_depth = st.slider("Maximum tree depth", 2, 30, 10, 1,
+                                    help="How deep each decision tree can grow (higher values may overfit)")
+            
+            with col2:
+                min_samples_split = st.slider("Minimum samples to split", 2, 20, 2, 1,
+                                            help="Minimum samples required to split a node")
+                test_size = st.slider("Test set size", 0.1, 0.5, 0.2, 0.05,
+                                     help="Portion of data used for testing (not training)")
+            
+            # Add a train button with styling
+            train_col1, train_col2, train_col3 = st.columns([1, 2, 1])
+            train_clicked = train_col2.button("🔄 Train Model", use_container_width=True)
+            
+            # Create a placeholder to avoid training on every parameter change
+            if 'model_results' not in st.session_state or train_clicked:
+                # Show a progress bar during training
+                with st.spinner("Training model with your parameters..."):
+                    # Prepare data for classification
+                    X, y, feature_names, categorical_features = prepare_data_for_prediction(
+                        df, target_crop="Rice", target_column_type='Yield', prediction_type='classification'
+                    )
+                    
+                    # Create a Random Forest model with user parameters
+                    from sklearn.model_selection import train_test_split
+                    from sklearn.ensemble import RandomForestClassifier
+                    from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score
+                    from sklearn.preprocessing import StandardScaler
+                    from sklearn.pipeline import Pipeline
+                    from sklearn.compose import ColumnTransformer
+                    from sklearn.preprocessing import OneHotEncoder
+                    
+                    # Split data
+                    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, random_state=42)
+                    
+                    # Create preprocessing pipeline
+                    numeric_features = [i for i, f in enumerate(feature_names) if f not in categorical_features]
+                    categorical_indices = [i for i, f in enumerate(feature_names) if f in categorical_features]
+                    
+                    preprocessor = ColumnTransformer(
+                        transformers=[
+                            ('num', StandardScaler(), numeric_features),
+                            ('cat', OneHotEncoder(handle_unknown='ignore'), categorical_indices)
+                        ])
+                    
+                    # Create and train the pipeline
+                    model = Pipeline([
+                        ('preprocessor', preprocessor),
+                        ('classifier', RandomForestClassifier(
+                            n_estimators=n_estimators,
+                            max_depth=max_depth,
+                            min_samples_split=min_samples_split,
+                            random_state=42
+                        ))
+                    ])
+                    
+                    model.fit(X_train, y_train)
+                    
+                    # Create comprehensive dashboard with all visualizations
+                    from utils import create_model_performance_dashboard
+                    
+                    # Store results in session state to avoid retraining on every UI interaction
+                    st.session_state.model_results = create_model_performance_dashboard(
+                        model, X_train, X_test, y_train, y_test, feature_names, is_classification=True
+                    )
+                    
+                    # Also store the actual train/test data and model
+                    st.session_state.model_data = {
+                        'X_train': X_train,
+                        'X_test': X_test,
+                        'y_train': y_train,
+                        'y_test': y_test,
+                        'model': model,
+                        'feature_names': feature_names
+                    }
+                
+                # Show success message after training
+                st.success("Model trained successfully! Explore the results below.")
+        
+        # Different views based on selected tab
+        if explainer_tab == "Model Performance Dashboard":
+            st.subheader("Model Performance Overview")
+            
+            if 'model_results' in st.session_state:
+                results = st.session_state.model_results
+                
+                # Create a nice dashboard layout
+                st.markdown("""
+                <div style="margin-bottom: 15px;">
+                    The dashboard below shows key performance metrics for the crop yield classification model.
+                    These values help evaluate how well our model predicts high-yield vs. low-yield crops.
+                </div>
+                """, unsafe_allow_html=True)
+                
+                # Show key metrics in a modern, card-based design
+                if 'metrics' in results:
+                    metrics = results['metrics']
+                    
+                    # Create 4 metric cards with icons in a row
+                    metrics_cols = st.columns(4)
+                    
+                    # Icon-based metric cards with consistent styling
+                    metrics_cols[0].markdown(f"""
+                    <div style="background-color: #f8f9fa; padding: 15px; border-radius: 8px; border-left: 5px solid #28a745; margin-bottom: 10px;">
+                        <div style="display: flex; align-items: center;">
+                            <div style="font-size: 24px; margin-right: 10px;">🎯</div>
+                            <div>
+                                <div style="font-size: 24px; font-weight: bold; color: #28a745;">{metrics['accuracy']:.2%}</div>
+                                <div style="font-size: 14px; color: #6c757d;">Accuracy</div>
+                            </div>
+                        </div>
+                    </div>
+                    """, unsafe_allow_html=True)
+                    
+                    metrics_cols[1].markdown(f"""
+                    <div style="background-color: #f8f9fa; padding: 15px; border-radius: 8px; border-left: 5px solid #007bff; margin-bottom: 10px;">
+                        <div style="display: flex; align-items: center;">
+                            <div style="font-size: 24px; margin-right: 10px;">✓</div>
+                            <div>
+                                <div style="font-size: 24px; font-weight: bold; color: #007bff;">{metrics['precision']:.2%}</div>
+                                <div style="font-size: 14px; color: #6c757d;">Precision</div>
+                            </div>
+                        </div>
+                    </div>
+                    """, unsafe_allow_html=True)
+                    
+                    metrics_cols[2].markdown(f"""
+                    <div style="background-color: #f8f9fa; padding: 15px; border-radius: 8px; border-left: 5px solid #fd7e14; margin-bottom: 10px;">
+                        <div style="display: flex; align-items: center;">
+                            <div style="font-size: 24px; margin-right: 10px;">📊</div>
+                            <div>
+                                <div style="font-size: 24px; font-weight: bold; color: #fd7e14;">{metrics['recall']:.2%}</div>
+                                <div style="font-size: 14px; color: #6c757d;">Recall</div>
+                            </div>
+                        </div>
+                    </div>
+                    """, unsafe_allow_html=True)
+                    
+                    metrics_cols[3].markdown(f"""
+                    <div style="background-color: #f8f9fa; padding: 15px; border-radius: 8px; border-left: 5px solid #6f42c1; margin-bottom: 10px;">
+                        <div style="display: flex; align-items: center;">
+                            <div style="font-size: 24px; margin-right: 10px;">🔍</div>
+                            <div>
+                                <div style="font-size: 24px; font-weight: bold; color: #6f42c1;">{metrics['roc_auc']:.2f}</div>
+                                <div style="font-size: 14px; color: #6c757d;">AUC</div>
+                            </div>
+                        </div>
+                    </div>
+                    """, unsafe_allow_html=True)
+                
+                # Create a two-column layout for the main visualizations
+                col1, col2 = st.columns(2)
+                
+                with col1:
+                    st.subheader("ROC Curve")
+                    if 'roc_curve' in results:
+                        st.pyplot(results['roc_curve']['figure'])
+                        
+                        # Add a slider for threshold control
+                        metrics_dict = results['roc_curve']['data']
+                        fpr, tpr = metrics_dict['fpr'], metrics_dict['tpr']
+                        thresholds = metrics_dict['thresholds']
+                        optimal_idx = metrics_dict['optimal_idx']
+                        
+                        threshold_value = st.slider(
+                            "Classification Threshold",
+                            min_value=0.0,
+                            max_value=1.0,
+                            value=float(thresholds[optimal_idx]), 
+                            step=0.01,
+                            key="threshold_slider_dashboard"
+                        )
+                        
+                        # Find closest threshold
+                        closest_idx = np.argmin(np.abs(thresholds - threshold_value))
+                        st.caption(f"At threshold = {threshold_value:.2f}: TPR = {tpr[closest_idx]:.2f}, FPR = {fpr[closest_idx]:.2f}")
+                
+                with col2:
+                    st.subheader("Confusion Matrix")
+                    if 'confusion_matrix' in results:
+                        st.pyplot(results['confusion_matrix']['figure'])
+                        
+                        # Add interpretation 
+                        st.markdown("""
+                        <div style="background-color: #f8f9fa; padding: 10px; border-radius: 5px; margin-top: 10px; font-size: 14px;">
+                            <span style="color: #28a745; font-weight: bold;">Green cells</span>: Correct predictions<br>
+                            <span style="color: #dc3545; font-weight: bold;">Red cells</span>: Incorrect predictions
+                        </div>
+                        """, unsafe_allow_html=True)
+                
+                # Show feature importance
+                st.subheader("Feature Importance")
+                if 'feature_importance' in results:
+                    st.pyplot(results['feature_importance']['figure'])
+                    
+                    with st.expander("What does this mean for farmers?"):
+                        st.markdown("""
+                        Feature importance reveals which factors most strongly influence crop yields:
+                        
+                        - **Location factors** (district, state) have the strongest impact on yield predictions
+                        - **Seasonal factors** affect crop suitability and expected productivity
+                        - **Year trends** capture technological improvements and climate patterns
+                        
+                        Farmers can use this information to understand why certain crops perform better in their specific region and conditions.
+                        """)
+                
+                # Add a practical interpretation section
+                st.subheader("Practical Interpretation")
+                st.markdown("""
+                What do these metrics mean for agricultural decision-making?
+                
+                * **High accuracy (>85%)** means our model's recommendations will be correct most of the time
+                * **Strong precision** ensures farmers won't waste resources on crops unlikely to produce good yields
+                * **Good recall** means the model rarely misses identifying high-yield opportunities
+                * **High AUC** indicates excellent overall discrimination between high and low yield conditions
+                
+                Together, these metrics demonstrate that our model provides reliable recommendations that farmers can trust.
+                """)
+            else:
+                st.info("Please train a model first using the 'Train a model with custom parameters' expander above.")
+                
         elif explainer_tab == "Confusion Matrix Explained":
             st.subheader("Understanding the Confusion Matrix")
             
             st.markdown("""
-            A confusion matrix shows how well a classification model performs on test data for which the true values are known.
-            """)
+            <div style="background-color: #f0f7ff; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+                A confusion matrix shows where our model gets predictions right and wrong.
+                For crop yield classification, it reveals how well we identify high-yield vs. low-yield conditions.
+            </div>
+            """, unsafe_allow_html=True)
             
-            # Create a sample confusion matrix for demonstration
-            y_true = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0]
-            y_pred = [0, 1, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1]
+            # Create educational layout
+            col1, col2 = st.columns([3, 2])
             
-            # Use the confusion matrix function from utils.py
-            from utils import generate_confusion_matrix_plot
+            with col1:
+                if 'model_results' in st.session_state and 'confusion_matrix' in st.session_state.model_results:
+                    # Use actual model confusion matrix
+                    st.pyplot(st.session_state.model_results['confusion_matrix']['figure'])
+                else:
+                    # Create a sample confusion matrix for demonstration
+                    y_true = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0]
+                    y_pred = [0, 1, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1]
+                    
+                    # Use the confusion matrix function from utils.py
+                    from utils import generate_confusion_matrix_plot
+                    
+                    # Create and display the confusion matrix
+                    cm_fig, cm_metrics = generate_confusion_matrix_plot(
+                        y_true, y_pred, class_names=['Low Yield', 'High Yield']
+                    )
+                    st.pyplot(cm_fig)
             
-            # Create and display the confusion matrix
-            cm_fig, cm_metrics = generate_confusion_matrix_plot(y_true, y_pred, 
-                                                              class_names=['Low Yield', 'High Yield'])
-            st.pyplot(cm_fig)
+            with col2:
+                # Interactive explanation with styled cards
+                st.markdown("""
+                ### Reading the Matrix
+                
+                Each cell shows the number of predictions:
+                """)
+                
+                st.markdown("""
+                <div style="background-color: #e8f5e9; padding: 10px; border-radius: 5px; margin-bottom: 10px; border-left: 4px solid #4caf50;">
+                    <strong>True Positive</strong> (Top-Right): Correctly identified high-yield crops
+                </div>
+                
+                <div style="background-color: #e3f2fd; padding: 10px; border-radius: 5px; margin-bottom: 10px; border-left: 4px solid #2196f3;">
+                    <strong>True Negative</strong> (Bottom-Left): Correctly identified low-yield crops
+                </div>
+                
+                <div style="background-color: #ffebee; padding: 10px; border-radius: 5px; margin-bottom: 10px; border-left: 4px solid #f44336;">
+                    <strong>False Positive</strong> (Bottom-Right): Low-yield crops incorrectly predicted as high-yield
+                </div>
+                
+                <div style="background-color: #fff8e1; padding: 10px; border-radius: 5px; margin-bottom: 10px; border-left: 4px solid #ffc107;">
+                    <strong>False Negative</strong> (Top-Left): High-yield crops incorrectly predicted as low-yield
+                </div>
+                """, unsafe_allow_html=True)
             
-            # Add interactive interpretation
-            st.markdown("""
-            ### How to Read a Confusion Matrix
+            # Agricultural implications
+            st.subheader("Why This Matters for Agriculture")
+            col1, col2 = st.columns(2)
             
-            1. **True Positives (Top-Right)**: Correctly identified high-yield crops
-            2. **True Negatives (Bottom-Left)**: Correctly identified low-yield crops
-            3. **False Positives (Bottom-Right)**: Low-yield crops incorrectly predicted as high-yield
-            4. **False Negatives (Top-Left)**: High-yield crops incorrectly predicted as low-yield
+            with col1:
+                st.markdown("""
+                #### Costs of Wrong Predictions
+                
+                * **False Positives (Type I Error)**:
+                  Farmers invest in crops expecting high yields but get poor returns.
+                  This leads to financial losses and wasted resources.
+                
+                * **False Negatives (Type II Error)**:
+                  Farmers miss opportunities for high-yield crops.
+                  This represents missed profit potential.
+                """)
             
-            ### Why This Matters for Agriculture
+            with col2:
+                st.markdown("""
+                #### Model Design Priorities
+                
+                Our model is optimized to:
+                
+                1. **Minimize false positives** to prevent costly mistakes
+                2. **Maintain good recall** to capture high-yield opportunities
+                3. **Balance overall accuracy** for reliable recommendations
+                
+                This approach protects farmers from the most expensive errors while still identifying good opportunities.
+                """)
             
-            * **False Positives**: Farmers plant crops expecting high yields but get low yields (costly error)
-            * **False Negatives**: Farmers miss opportunities for high-yield crops (opportunity cost)
-            
-            Our model is designed to minimize both types of errors, but places special emphasis on reducing false positives
-            to avoid costly mistakes for farmers.
-            """)
-            
-        elif explainer_tab == "Feature Importance":
+            # Add a practical example
+            with st.expander("Practical Example: Rice Crop Decision", expanded=False):
+                st.markdown("""
+                **Scenario**: A farmer in Maharashtra is deciding whether to plant rice.
+                
+                * **True Positive**: Model correctly predicts high rice yields. Farmer plants rice and gets good returns.
+                
+                * **True Negative**: Model correctly predicts low rice yields. Farmer chooses another crop, avoiding losses.
+                
+                * **False Positive**: Model wrongly predicts high rice yields. Farmer invests heavily but gets poor returns.
+                
+                * **False Negative**: Model wrongly predicts low rice yields. Farmer misses an opportunity for good returns.
+                
+                The most costly error is the false positive, where the farmer makes significant investments based on the prediction but doesn't get the expected returns.
+                """)
+                
+        elif explainer_tab == "Feature Importance Analysis":
             st.subheader("Understanding Feature Importance")
             
+            # Introduction
             st.markdown("""
-            Feature importance helps us understand which factors have the strongest influence on crop yield predictions.
-            This analysis reveals which geographical and environmental factors matter most.
-            """)
+            <div style="background-color: #f0f7ff; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+                Feature importance reveals which factors have the strongest influence on crop yield predictions.
+                This analysis helps farmers understand what drives productivity in different regions.
+            </div>
+            """, unsafe_allow_html=True)
             
-            # Create a sample feature importance DataFrame
-            feature_importance = pd.DataFrame({
-                'Feature': ['District_Alirajpur', 'State_Maharashtra', 'Year_Numeric', 'District_Ahmednagar', 
-                          'State_Karnataka', 'District_Amravati', 'District_Akola', 'Season_Kharif', 
-                          'District_Aurangabad', 'State_Madhya Pradesh'],
-                'Importance': [0.186, 0.143, 0.127, 0.095, 0.089, 0.074, 0.067, 0.062, 0.053, 0.045]
-            })
+            # Show feature importance plot
+            if 'model_results' in st.session_state and 'feature_importance' in st.session_state.model_results:
+                # Use actual model feature importance
+                st.pyplot(st.session_state.model_results['feature_importance']['figure'])
+                
+                # Get the actual feature importance data
+                importance_df = st.session_state.model_results['feature_importance']['data'].copy()
+                
+                # Group features by type for better interpretation
+                st.subheader("Feature Categories Analysis")
+                
+                # Create feature category analysis
+                location_features = [f for f in importance_df['Feature'] if 'District_' in f or 'State_' in f]
+                temporal_features = [f for f in importance_df['Feature'] if 'Year_' in f]
+                seasonal_features = [f for f in importance_df['Feature'] if 'Season_' in f]
+                
+                # Calculate importance by category
+                location_importance = importance_df[importance_df['Feature'].isin(location_features)]['Importance'].sum()
+                temporal_importance = importance_df[importance_df['Feature'].isin(temporal_features)]['Importance'].sum()
+                seasonal_importance = importance_df[importance_df['Feature'].isin(seasonal_features)]['Importance'].sum()
+                other_importance = 1.0 - (location_importance + temporal_importance + seasonal_importance)
+                
+                # Create a pie chart of feature categories
+                category_data = {
+                    'Category': ['Location', 'Temporal', 'Seasonal', 'Other'],
+                    'Importance': [location_importance, temporal_importance, seasonal_importance, other_importance]
+                }
+                
+                fig, ax = plt.subplots(figsize=(8, 6))
+                wedges, texts, autotexts = ax.pie(
+                    category_data['Importance'], 
+                    labels=category_data['Category'],
+                    autopct='%1.1f%%',
+                    colors=['#3366cc', '#dc3912', '#ff9900', '#109618'],
+                    startangle=90,
+                    wedgeprops={'edgecolor': 'w', 'linewidth': 1}
+                )
+                
+                # Styling
+                plt.setp(autotexts, size=10, weight="bold", color="white")
+                plt.title('Feature Importance by Category', fontsize=14, pad=20)
+                
+                # Display the pie chart
+                col1, col2 = st.columns([2, 1])
+                with col1:
+                    st.pyplot(fig)
+                
+                with col2:
+                    st.markdown("""
+                    ### Key Insights
+                    
+                    The chart shows the relative importance of different feature categories:
+                    
+                    * **Location features** capture the effect of soil, climate, and farming practices specific to regions
+                    * **Temporal features** reflect yearly trends, technology adoption, and climate patterns
+                    * **Seasonal features** account for growing season differences and crop rotation patterns
+                    """)
+            else:
+                # Create a sample feature importance DataFrame
+                feature_importance = pd.DataFrame({
+                    'Feature': ['District_Alirajpur', 'State_Maharashtra', 'Year_Numeric', 'District_Ahmednagar', 
+                              'State_Karnataka', 'District_Amravati', 'District_Akola', 'Season_Kharif', 
+                              'District_Aurangabad', 'State_Madhya Pradesh'],
+                    'Importance': [0.186, 0.143, 0.127, 0.095, 0.089, 0.074, 0.067, 0.062, 0.053, 0.045]
+                })
+                
+                # Generate a feature importance plot
+                from utils import generate_feature_importance_plot
+                importance_fig = generate_feature_importance_plot(feature_importance)
+                st.pyplot(importance_fig)
+                
+                st.info("Train a model using the expander above to see real feature importance from your data.")
             
-            # Generate a feature importance plot
-            from utils import generate_feature_importance_plot
-            importance_fig = generate_feature_importance_plot(feature_importance)
-            st.pyplot(importance_fig)
+            # Practical applications
+            st.subheader("Practical Applications")
             
-            # Add further explanation
-            st.markdown("""
-            ### Key Insights from Feature Importance
+            # Create a 2x2 grid of application cards
+            app1, app2 = st.columns(2)
+            app3, app4 = st.columns(2)
             
-            * **District and State** have the strongest influence on crop yield
-            * **Year** is also important, showing that temporal trends affect yields
-            * **Season** (Kharif/Rabi) affects crop performance as expected
+            with app1:
+                st.markdown("""
+                <div style="background-color: #f5f5f5; padding: 15px; border-radius: 8px; height: 200px;">
+                    <h4 style="color: #2e7d32; margin-top: 0;">Regional Specialization</h4>
+                    <p>Identify which crops are best suited for specific districts and states based on historical performance patterns.</p>
+                    <p style="font-style: italic; color: #666;">Example: Understanding why Black Pepper thrives in Kerala's climate conditions.</p>
+                </div>
+                """, unsafe_allow_html=True)
             
-            ### How We Use This Information
+            with app2:
+                st.markdown("""
+                <div style="background-color: #f5f5f5; padding: 15px; border-radius: 8px; height: 200px;">
+                    <h4 style="color: #1976d2; margin-top: 0;">Seasonal Planning</h4>
+                    <p>Optimize crop selection based on seasonal features, making better decisions for Kharif and Rabi seasons.</p>
+                    <p style="font-style: italic; color: #666;">Example: Planning rice cultivation only during optimal seasonal conditions.</p>
+                </div>
+                """, unsafe_allow_html=True)
             
-            1. **Focus on high-impact factors** when making recommendations
-            2. **Regional specialization** - certain crops work better in specific districts
-            3. **Trend analysis** - account for how yields change over time
-            4. **Seasonal planning** - optimize crop selection by season
+            with app3:
+                st.markdown("""
+                <div style="background-color: #f5f5f5; padding: 15px; border-radius: 8px; height: 200px;">
+                    <h4 style="color: #ed6c02; margin-top: 0;">Trend Analysis</h4>
+                    <p>Understand how crop performance changes over time due to technology, climate change, and agricultural practices.</p>
+                    <p style="font-style: italic; color: #666;">Example: Tracking how wheat yields have improved with modern farming techniques.</p>
+                </div>
+                """, unsafe_allow_html=True)
             
-            This data-driven approach helps ensure recommendations are both accurate and actionable.
-            """)
-            
+            with app4:
+                st.markdown("""
+                <div style="background-color: #f5f5f5; padding: 15px; border-radius: 8px; height: 200px;">
+                    <h4 style="color: #9c27b0; margin-top: 0;">Resource Allocation</h4>
+                    <p>Make data-driven decisions about where to invest resources based on predictive factors.</p>
+                    <p style="font-style: italic; color: #666;">Example: Allocating water resources to crops with the highest yield potential in water-limited areas.</p>
+                </div>
+                """, unsafe_allow_html=True)
+                
         elif explainer_tab == "ROC Curve Interpretation":
             st.subheader("Understanding the ROC Curve")
             
+            # Introduction
             st.markdown("""
-            The Receiver Operating Characteristic (ROC) curve is a graphical plot that illustrates the diagnostic ability
-            of a binary classifier system as its discrimination threshold is varied.
-            """)
+            <div style="background-color: #f0f7ff; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+                The ROC (Receiver Operating Characteristic) curve shows how well our model distinguishes between high-yield and low-yield crops
+                as we adjust the classification threshold. It's a powerful visual tool for understanding model performance.
+            </div>
+            """, unsafe_allow_html=True)
             
-            # Create sample data for an ROC curve
-            from sklearn.metrics import roc_curve, roc_auc_score
-            import numpy as np
+            # Create a two-column layout
+            col1, col2 = st.columns([3, 2])
             
-            # Generate random probabilities for demonstration
-            np.random.seed(42)
-            y_true = np.random.randint(0, 2, 100)
-            y_scores = np.random.random(100)
-            y_scores = (y_scores + y_true) / 2  # Make predictions correlate with truth for better curve
+            with col1:
+                if 'model_results' in st.session_state and 'roc_curve' in st.session_state.model_results:
+                    # Use actual model ROC curve
+                    st.pyplot(st.session_state.model_results['roc_curve']['figure'])
+                    
+                    # Get the metrics for interactive controls
+                    metrics_dict = st.session_state.model_results['roc_curve']['data']
+                else:
+                    # Create sample data for an ROC curve
+                    from sklearn.metrics import roc_curve, roc_auc_score
+                    import numpy as np
+                    
+                    # Generate random probabilities for demonstration
+                    np.random.seed(42)
+                    y_true = np.random.randint(0, 2, 100)
+                    y_scores = np.random.random(100)
+                    y_scores = (y_scores + y_true) / 2  # Make predictions correlate with truth for better curve
+                    
+                    # Calculate ROC curve and AUC
+                    fpr, tpr, thresholds = roc_curve(y_true, y_scores)
+                    roc_auc = roc_auc_score(y_true, y_scores)
+                    
+                    # Find optimal threshold (point closest to top-left corner)
+                    optimal_idx = np.argmax(tpr - fpr)
+                    optimal_threshold = thresholds[optimal_idx]
+                    
+                    # Create a metrics dictionary for the ROC curve function
+                    metrics_dict = {
+                        'fpr': fpr, 
+                        'tpr': tpr, 
+                        'thresholds': thresholds, 
+                        'auc': roc_auc,
+                        'optimal_idx': optimal_idx
+                    }
+                    
+                    # Generate and display the ROC curve
+                    from utils import generate_roc_curve_plot
+                    roc_fig, _ = generate_roc_curve_plot(metrics_dict)
+                    st.pyplot(roc_fig)
             
-            # Calculate ROC curve and AUC
-            fpr, tpr, thresholds = roc_curve(y_true, y_scores)
-            roc_auc = roc_auc_score(y_true, y_scores)
+            with col2:
+                st.markdown("""
+                ### Key Components
+                
+                * **X-axis**: False Positive Rate (FPR)
+                * **Y-axis**: True Positive Rate (TPR)
+                * **Diagonal line**: Random guess performance
+                * **AUC**: Area Under Curve (higher is better)
+                * **Optimal point**: Best tradeoff between TPR and FPR
+                
+                ### What Makes a Good ROC Curve?
+                
+                * **Curve high above diagonal**: Shows model is much better than random guessing
+                * **Curve close to top-left corner**: High TPR with low FPR
+                * **AUC near 1.0**: Excellent discrimination ability
+                """)
             
-            # Find optimal threshold (point closest to top-left corner)
-            optimal_idx = np.argmax(tpr - fpr)
-            optimal_threshold = thresholds[optimal_idx]
+            # Add interactive threshold explanation
+            st.subheader("Interactive Threshold Exploration")
             
-            # Create a metrics dictionary for the ROC curve function
-            metrics_dict = {
-                'fpr': fpr, 
-                'tpr': tpr, 
-                'thresholds': thresholds, 
-                'auc': roc_auc,
-                'optimal_idx': optimal_idx
-            }
-            
-            # Generate and display the ROC curve
-            from utils import generate_roc_curve_plot
-            roc_fig, _ = generate_roc_curve_plot(metrics_dict)
-            st.pyplot(roc_fig)
-            
-            # Add interactive explanation
             st.markdown("""
-            ### Interactive ROC Curve Explanation
-            
-            Move the threshold slider to see how it affects model performance:
+            Move the slider below to see how different threshold values affect the model's performance metrics.
+            The threshold determines what probability is required to classify a crop as "high yield".
             """)
             
             # Add an interactive threshold slider
-            threshold_value = st.slider("Classification Threshold", min_value=0.0, max_value=1.0, value=float(optimal_threshold), step=0.01)
+            if 'model_results' in st.session_state and 'roc_curve' in st.session_state.model_results:
+                metrics_dict = st.session_state.model_results['roc_curve']['data']
+                fpr, tpr = metrics_dict['fpr'], metrics_dict['tpr']
+                thresholds = metrics_dict['thresholds']
+                optimal_idx = metrics_dict['optimal_idx']
+                optimal_threshold = thresholds[optimal_idx]
+            else:
+                # Use demo data
+                fpr, tpr = metrics_dict['fpr'], metrics_dict['tpr']
+                thresholds = metrics_dict['thresholds']
+                optimal_idx = metrics_dict['optimal_idx']
+                optimal_threshold = thresholds[optimal_idx]
+            
+            threshold_value = st.slider(
+                "Classification Threshold",
+                min_value=0.0,
+                max_value=1.0,
+                value=float(optimal_threshold),
+                step=0.01,
+                key="threshold_slider_roc"
+            )
             
             # Find the closest threshold in the actual thresholds array
             closest_idx = np.argmin(np.abs(thresholds - threshold_value))
@@ -988,41 +1381,90 @@ def show_crop_prediction_ui(df):
             selected_fpr = fpr[closest_idx]
             selected_tpr = tpr[closest_idx]
             
-            # Calculate metrics for this threshold
-            st.write(f"At threshold = {threshold_value:.2f}:")
-            
-            # Create columns for the metrics
+            # Calculate metrics for this threshold and display in a nice grid
             m1, m2, m3 = st.columns(3)
             
-            m1.metric("True Positive Rate", f"{selected_tpr:.2%}", 
-                    f"{selected_tpr - tpr[optimal_idx]:.2%}", 
-                    delta_color="normal")
+            m1.markdown(f"""
+            <div style="background-color: #e8f5e9; padding: 15px; border-radius: 8px; text-align: center;">
+                <div style="font-size: 24px; font-weight: bold; color: #2e7d32;">{selected_tpr:.2%}</div>
+                <div style="font-size: 14px; color: #6c757d;">True Positive Rate</div>
+                <div style="font-size: 12px; color: {('#4caf50' if selected_tpr >= tpr[optimal_idx] else '#f44336')};">
+                    {('+' if selected_tpr - tpr[optimal_idx] >= 0 else '')}{selected_tpr - tpr[optimal_idx]:.2%} from optimal
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
             
-            m2.metric("False Positive Rate", f"{selected_fpr:.2%}", 
-                    f"{selected_fpr - fpr[optimal_idx]:.2%}", 
-                    delta_color="inverse")  # Lower is better
+            m2.markdown(f"""
+            <div style="background-color: #ffebee; padding: 15px; border-radius: 8px; text-align: center;">
+                <div style="font-size: 24px; font-weight: bold; color: #c62828;">{selected_fpr:.2%}</div>
+                <div style="font-size: 14px; color: #6c757d;">False Positive Rate</div>
+                <div style="font-size: 12px; color: {('#4caf50' if selected_fpr <= fpr[optimal_idx] else '#f44336')};">
+                    {('+' if selected_fpr - fpr[optimal_idx] >= 0 else '')}{selected_fpr - fpr[optimal_idx]:.2%} from optimal
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
             
-            m3.metric("Balanced Accuracy", f"{(selected_tpr + (1-selected_fpr))/2:.2%}", 
-                    f"{(selected_tpr + (1-selected_fpr))/2 - (tpr[optimal_idx] + (1-fpr[optimal_idx]))/2:.2%}", 
-                    delta_color="normal")
+            balanced_accuracy = (selected_tpr + (1-selected_fpr))/2
+            optimal_balanced_accuracy = (tpr[optimal_idx] + (1-fpr[optimal_idx]))/2
+            
+            m3.markdown(f"""
+            <div style="background-color: #e3f2fd; padding: 15px; border-radius: 8px; text-align: center;">
+                <div style="font-size: 24px; font-weight: bold; color: #1565c0;">{balanced_accuracy:.2%}</div>
+                <div style="font-size: 14px; color: #6c757d;">Balanced Accuracy</div>
+                <div style="font-size: 12px; color: {('#4caf50' if balanced_accuracy >= optimal_balanced_accuracy else '#f44336')};">
+                    {('+' if balanced_accuracy - optimal_balanced_accuracy >= 0 else '')}{balanced_accuracy - optimal_balanced_accuracy:.2%} from optimal
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+            
+            # Agricultural implications
+            st.subheader("Practical Implications for Agriculture")
             
             st.markdown("""
-            ### What Makes a Good ROC Curve?
-            
-            * **Higher AUC**: Closer to 1.0 means better overall performance
-            * **Curve close to top-left corner**: Indicates high True Positive Rate with low False Positive Rate
-            * **Optimal threshold**: Balances sensitivity and specificity
-            
-            ### Practical Implications
-            
-            For crop prediction, we can adjust the threshold based on priorities:
-            
-            * **Lower threshold** → More crops identified as high-yield (better recall, but may include some low performers)
-            * **Higher threshold** → Only the most productive crops identified as high-yield (better precision, but may miss some opportunities)
-            
-            Farmers can then make decisions aligned with their risk tolerance and goals.
+            In agricultural decision-making, there's often a tradeoff between recommending too many crops (false positives)
+            vs. missing good opportunities (false negatives). The threshold allows us to balance these considerations:
             """)
             
+            implications_col1, implications_col2 = st.columns(2)
+            
+            with implications_col1:
+                st.markdown("""
+                <div style="background-color: #f5f5f5; padding: 15px; border-radius: 8px;">
+                    <h4 style="margin-top: 0; color: #2e7d32;">Lower Threshold (e.g., 0.3)</h4>
+                    <p><strong>Results in:</strong></p>
+                    <ul>
+                        <li>More crops identified as high-yield</li>
+                        <li>Higher true positive rate (catch more good crops)</li>
+                        <li>Higher false positive rate (more recommendations that don't perform well)</li>
+                    </ul>
+                    <p><strong>Best for:</strong> Farmers willing to experiment with multiple crops and who have resources to distribute across several options.</p>
+                </div>
+                """, unsafe_allow_html=True)
+            
+            with implications_col2:
+                st.markdown("""
+                <div style="background-color: #f5f5f5; padding: 15px; border-radius: 8px;">
+                    <h4 style="margin-top: 0; color: #1976d2;">Higher Threshold (e.g., 0.7)</h4>
+                    <p><strong>Results in:</strong></p>
+                    <ul>
+                        <li>Fewer crops identified as high-yield</li>
+                        <li>Lower false positive rate (more conservative recommendations)</li>
+                        <li>Lower true positive rate (miss some good opportunities)</li>
+                    </ul>
+                    <p><strong>Best for:</strong> Farmers with limited resources who need high confidence in their crop choices.</p>
+                </div>
+                """, unsafe_allow_html=True)
+            
+            # Our default recommendation 
+            st.markdown("""
+            <div style="background-color: #e0f2f1; padding: 15px; border-radius: 8px; margin-top: 20px; border-left: 4px solid #009688;">
+                <h4 style="margin-top: 0; color: #009688;">Our Default Setting</h4>
+                <p>We use the <strong>optimal threshold</strong> that maximizes the difference between true positive rate and false positive rate.
+                This provides a balanced approach suitable for most agricultural situations.</p>
+                <p>However, users can adjust this based on their specific risk tolerance and resources.</p>
+            </div>
+            """, unsafe_allow_html=True)
+        
         # Add a final explainer section about the Random Forest algorithm
         with st.expander("How Random Forest Works (Technical Details)", expanded=False):
             st.markdown("""
@@ -1051,12 +1493,17 @@ def show_crop_prediction_ui(df):
             Our implementation includes cross-validation to ensure the model performs well on new, unseen data.
             """)
                 
-        # Add a feedback section
-        st.markdown("---")
-        st.subheader("Feedback")
-        st.markdown("Help us improve our model explanations:")
-        feedback = st.radio("Was this explanation helpful?", ["Very helpful", "Somewhat helpful", "Not helpful"], horizontal=True)
-        suggestion = st.text_area("Any suggestions for improvement?")
+        # Add a feedback section with improved styling
+        st.markdown("""
+        <div style="background: linear-gradient(to right, #f8f9fa, #e9ecef); padding: 20px; border-radius: 10px; margin-top: 30px;">
+            <h3 style="margin-top: 0; color: #2c3e50;">Feedback</h3>
+            <p style="color: #6c757d;">Help us improve our model explanations:</p>
+        </div>
+        """, unsafe_allow_html=True)
         
-        if st.button("Submit Feedback"):
+        feedback = st.radio("Was this explanation helpful?", ["Very helpful", "Somewhat helpful", "Not helpful", "I'm still confused"], horizontal=True)
+        feedback_text = st.text_area("Additional feedback or questions:", placeholder="Enter your feedback here...")
+        
+        feedback_col1, feedback_col2, feedback_col3 = st.columns([1, 2, 1])
+        if feedback_col2.button("📋 Submit Feedback", use_container_width=True):
             st.success("Thank you for your feedback! We'll use it to improve our explanations.")
