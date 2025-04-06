@@ -389,6 +389,9 @@ def create_demo_data_for_classification():
 
 # Function to create the prediction UI
 def show_crop_prediction_ui(df):
+    # Ensure numpy is accessible within this function scope
+    import numpy as np
+    
     # Remove the header since it's handled by the radio button style in main app
     
     # Create a cleaner design with three sections including the model explainer
